@@ -1,0 +1,62 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 45; 48; 52
+    Fixed Frame: test_map
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: SYNTHETIC test map
+      Enabled: true
+      Alpha: 1
+      Color Scheme: map
+      Topic:
+        Value: /map
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Validated TEST path - NO MOTION
+      Enabled: true
+      Color: 0; 220; 150
+      Line Style: Lines
+      Line Width: 0.06
+      Buffer Length: 1
+      Topic:
+        Value: /preview/validated_path
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Marker
+      Name: Planning status
+      Enabled: true
+      Topic:
+        Value: /preview/label
+        Reliability Policy: Reliable
+        Depth: 1
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic: /initialpose
+    - Class: rviz_default_plugins/SetGoal
+      Topic: /goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Top down test scene
+      Scale: 60
+      X: 0
+      Y: 0
+      Angle: 0
+      Target Frame: test_map
+Window Geometry:
+  Width: 1400
+  Height: 850
+  X: 0
+  Y: 0

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+ <name>l1_terrain_costmap</name><version>0.1.0</version>
+ <description>Staged fail-closed Nav2 terrain veto layer; not enabled in live navigation.</description>
+ <maintainer email="robot@example.invalid">L1 development</maintainer><license>BSD-3-Clause</license>
+ <buildtool_depend>ament_cmake</buildtool_depend>
+ <depend>rclcpp</depend><depend>rclcpp_lifecycle</depend><depend>nav2_util</depend><depend>nav2_costmap_2d</depend>
+ <depend>pluginlib</depend><depend>tf2_ros</depend><depend>grid_map_ros</depend><depend>grid_map_core</depend>
+ <depend>l1_terrain_interfaces</depend><depend>std_msgs</depend>
+ <exec_depend>rclpy</exec_depend><exec_depend>grid_map_msgs</exec_depend>
+ <exec_depend>python3-numpy</exec_depend><exec_depend>python3-yaml</exec_depend>
+ <export><build_type>ament_cmake</build_type></export>
+</package>

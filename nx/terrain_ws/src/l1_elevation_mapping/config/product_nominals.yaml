@@ -1,0 +1,25 @@
+# User-supplied supplement, 2026-10-29. Nominal scenarios, not this unit's validation.
+schema: l1_edu_user_product_nominals_v1
+source: explicit_user_supplement_in_deployment_chat
+model_repository: https://github.com/zsibot/genisom_model
+model_variant: zsl-1
+standing_size_m: [0.630, 0.360, 0.415]
+prone_size_m: [0.670, 0.425, 0.145]
+mass_with_battery_kg: 15.0
+materials: [aluminium_alloy, engineering_plastic]
+actuated_dof: 12
+reported_maximum_speed_m_s: 3.7
+reported_extreme_speed_m_s: 5.0
+reported_payload_kg: 8.0
+reported_extreme_payload_kg: 10.0
+reported_peak_joint_torque_Nm: 48.0
+reported_joint_module: CHAMP_P65
+reported_stair_height_m: 0.16
+reported_standard_slope_deg: 30.0
+reported_extreme_slope_deg: 40.0
+measured_on_current_installation: false
+includes_current_external_mounts_verified: false
+standing_geometry_base_alignment_verified: false
+motion_envelope_verified: false
+use_for_motion_limits: false
+use_for_nominal_offline_geometry_tests: true

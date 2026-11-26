@@ -1,0 +1,555 @@
+#!/usr/bin/python3
+"""RK desktop window for the current NX navigation session."""
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import queue
+import signal
+import shlex
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+from tkinter import ttk
+import uuid
+
+W='/home/robot/project_code/official_repos/terrain_ws'
+STATE=Path.home()/'.local/state/l1-navigation'
+STATE.mkdir(parents=True,exist_ok=True)
+SSH=['ssh','-T','-o','BatchMode=yes','-o','ConnectTimeout=8',
+     '-o','ServerAliveInterval=3','-o','ServerAliveCountMax=2','nx']
+
+
+class App:
+    def __init__(self,root,workbench=False):
+        self.root=root
+        self.workbench=workbench
+        self.queue=queue.Queue()
+        self.session=None
+        self.receiver=None
+        self.camera_view=None
+        self.goal=None
+        self.goal_id=0
+        self.pending_auto_goal=None
+        self.executing_goal_id=None
+        self.pose=None
+        self.center=None
+        self.map=None
+        self.path=[]
+        self.trace=[]
+        self.zoom=12
+        self.last_pose_time=0.
+        self.last_map_time=0.
+        self.ready=False
+        self.executing=False
+        self.cancel_requested=False
+        self.closing=False
+        self.last_smooth=None
+        self.last_filtered=None
+        self.velocities={}
+        self.map_health='等待地图'
+        self.avoid_state='等待执行'
+        self.stage='连接中'
+        self.start_point=None
+        stamp=time.strftime('%Y%m%d_%H%M%S')
+        if workbench:
+            stamp+=f'_{time.time_ns()%1_000_000_000:09d}'
+        self.record=(STATE/('desktop_'+stamp+'.jsonl')).open('w')
+        if workbench:
+            self.record.write(json.dumps({'event':'workbench_session','pid':os.getpid()})+'\n')
+            self.record.flush()
+        root.title('室外语义导航')
+        root.geometry('440x820+1150+35')
+        root.minsize(420,760)
+        style=ttk.Style()
+        style.theme_use('clam')
+        style.configure('TButton',padding=(12,10),font=('Sans',11))
+        style.configure('TLabel',font=('Sans',11))
+        head=ttk.Frame(root,padding=(18,12))
+        head.pack(fill='x')
+        ttk.Label(head,text='实机导航',font=('Sans',16,'bold')).pack(side='left')
+        self.stage_var=tk.StringVar(value='正在连接 NX')
+        ttk.Label(head,textvariable=self.stage_var,font=('Sans',11,'bold'),wraplength=240).pack(side='right')
+        main=ttk.Frame(root,padding=(12,0))
+        main.pack(fill='both',expand=True)
+        left=ttk.Frame(main)
+        left.pack(side='left',fill='both',expand=True)
+        self.canvas=tk.Canvas(left,bg='#323f4b',highlightthickness=0)
+        self.canvas.pack(fill='both',expand=True)
+        self.canvas.bind('<Configure>',lambda e:self.render())
+        self.canvas.bind('<Button-4>',lambda e:self.scale(2))
+        self.canvas.bind('<Button-5>',lambda e:self.scale(-2))
+        left.pack_forget()
+        legend=ttk.Frame(left,padding=(4,8))
+        legend.pack(fill='x')
+        ttk.Label(legend,text='橙色 障碍回波    蓝色 规划路径    绿色 实际轨迹    红色 当前位姿    ◎ 目标').pack(side='left')
+        ttk.Button(legend,text='＋',command=lambda:self.scale(2)).pack(side='right')
+        ttk.Button(legend,text='－',command=lambda:self.scale(-2)).pack(side='right')
+        panel=ttk.Frame(main,padding=(18,8),width=410)
+        panel.pack(side='right',fill='y')
+        panel.pack_propagate(False)
+        self.fields={}
+        for key,title in [('pose','实时定位'),('goal','目标与规划'),('velocity','速度链'),('avoid','碰撞监测'),('feedback','运控接收'),('result','停止与到点结果')]:
+            ttk.Label(panel,text=title,font=('Sans',12,'bold')).pack(anchor='w',pady=(8,3))
+            var=tk.StringVar(value='等待数据')
+            self.fields[key]=var
+            ttk.Label(panel,textvariable=var,wraplength=360,justify='left').pack(anchor='w')
+        self.plan_button=ttk.Button(panel,text='重新规划 RViz 当前目标',command=lambda:self.send({'action':'replan'}),state='disabled')
+        self.plan_button.pack(fill='x',pady=(18,5))
+        self.execute_button=ttk.Button(panel,text='重新执行当前目标',command=self.execute,state='disabled')
+        self.stop_button=tk.Button(panel,text='停止导航',command=self.stop,bg='#ba3737',fg='white',
+                                   font=('Sans',14,'bold'),relief='flat',pady=12)
+        self.stop_button.pack(fill='x',pady=7)
+        ttk.Label(panel,text='RViz 选点后自动规划并执行。\n全局累计 10×10 米，局部 5×5 米。\n停止后重新选点；新目标会替换当前目标。',wraplength=360).pack(anchor='w',pady=(6,3))
+        bottom=ttk.Frame(root,padding=(15,4))
+        bottom.pack(fill='x')
+        self.location=tk.StringVar(value='记录目录连接后显示')
+        ttk.Label(bottom,textvariable=self.location,wraplength=200).pack(side='left',fill='x',expand=True)
+        self.connect_button=ttk.Button(bottom,text='重连定位',command=self.connect,state='disabled')
+        self.connect_button.pack(side='right')
+        ttk.Button(bottom,text='打开相机',command=self.open_camera).pack(side='right')
+        ttk.Button(bottom,text='打开本机记录',command=lambda:subprocess.Popen(['xdg-open',str(STATE)])).pack(side='right')
+        self.log=tk.Text(root,height=4,font=('Monospace',10),bg='#edf1f3',relief='flat',state='disabled')
+        self.log.pack(fill='x',padx=12,pady=(4,10))
+        root.protocol('WM_DELETE_WINDOW',self.close)
+        root.after(100,self.poll)
+        root.after(200,self.connect)
+        if workbench:
+            threading.Thread(target=self.read_workbench,daemon=True).start()
+
+    def read_workbench(self):
+        for line in sys.stdin:
+            try:
+                command=json.loads(line)
+                if command.get('action') in ('workbench_goal','stop'):
+                    self.queue.put({'event':'workbench_command','command':command})
+            except (AttributeError,ValueError):
+                continue
+        self.queue.put({'event':'workbench_command','command':{'action':'close'}})
+
+    def note(self,text):
+        self.log.configure(state='normal')
+        self.log.insert('end',time.strftime('%H:%M:%S')+'  '+text+'\n')
+        self.log.see('end')
+        self.log.configure(state='disabled')
+
+    def connect(self):
+        if self.closing:return
+        if self.session and self.session.poll() is None:return
+        self.ready=False
+        self.goal=None
+        self.trace=[]
+        self.pose=None
+        self.center=None
+        self.map=None
+        self.path=[]
+        self.last_pose_time=0.
+        self.last_map_time=0.
+        self.connect_button.configure(state='disabled')
+        runtime='env L1_WORKBENCH_FAST_DISPLAY=1 /usr/bin/python3' if self.workbench else '/usr/bin/python3'
+        command='cd '+W+' && source env.sh && source evidence/roamerx_open_core_20261112/install/local_setup.bash && source evidence/roamerx_open_core_20261112/guard_install/local_setup.bash && exec '+runtime+' tools/navigation_semantic_session.py'
+        self.session=subprocess.Popen(SSH+['bash --noprofile --norc -c '+shlex.quote(command)],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+        threading.Thread(target=self.read_session,daemon=True).start()
+        self.note('已连接实机导航入口，等待实时雷达和定位初始化')
+
+    def open_camera(self):
+        if self.camera_view and self.camera_view.poll() is None:
+            return
+        with (STATE/'camera-preview.log').open('w') as log:
+            try:
+                self.camera_view=subprocess.Popen(
+                    [str(Path.home()/'.local/bin/nx-camera-view'),'--topic','/terrain_camera/overlay/compressed'],
+                    stdout=log,stderr=subprocess.STDOUT)
+            except OSError as exc:
+                self.note(f'相机窗口打开失败：{exc}')
+
+    def close_camera(self):
+        if self.camera_view and self.camera_view.poll() is None:
+            self.camera_view.terminate()
+
+    def open_rviz(self):
+        helper=Path.home()/'.local/lib/nx-virtualgl/ssh_gui.py'
+        self.view_log=(STATE/'rviz.log').open('w')
+        self.viewer=subprocess.Popen(['/usr/bin/python3',str(helper),W+'/tools/navigation_rviz_view.sh'],
+            stdout=self.view_log,stderr=subprocess.STDOUT)
+
+    def read_session(self):
+        for line in self.session.stdout:
+            if line.startswith('L1_NAV='):
+                try:self.queue.put(json.loads(line.split('=',1)[1]))
+                except ValueError:pass
+            else:
+                with (STATE/'nx-session.log').open('a') as f:f.write(line)
+        self.queue.put({'event':'disconnected','code':self.session.wait()})
+
+    def send(self,cmd):
+        if self.session and self.session.poll() is None:
+            try:
+                self.session.stdin.write(json.dumps(cmd)+'\n')
+                self.session.stdin.flush()
+            except (OSError,ValueError):
+                self.note('导航连接已中断')
+
+    def execute(self):
+        if self.executing or not self.goal:return
+        self.pending_auto_goal=None
+        self.executing=True
+        self.executing_goal_id=self.goal_id
+        self.cancel_requested=False
+        self.execute_button.configure(state='disabled')
+        self.plan_button.configure(state='disabled')
+        self.fields['result'].set('正在准备本次执行')
+        self.start_point=self.pose[:2] if self.pose else None
+        self.note('开始本次目标，正在等待运控模式和接收器就绪')
+        threading.Thread(target=self.receiver_start,args=(self.goal_id,),daemon=True).start()
+
+    def release_receiver(self):
+        receiver = self.receiver
+        if receiver and receiver.stdin:
+            receiver.stdin.close()
+
+    def receiver_start(self,goal_id):
+        started=time.monotonic()
+        token=uuid.uuid4().hex
+        source=Path.home()/'.local/lib/l1-terrain/rk_route_receiver.py'
+        log=STATE/('receiver_'+time.strftime('%Y%m%d_%H%M%S')+'.log')
+        try:
+            previous=self.receiver
+            if previous and previous.poll() is None:
+                self.release_receiver()
+                previous.wait(timeout=4)
+            if self.closing or self.cancel_requested or goal_id!=self.executing_goal_id:
+                self.queue.put({'event':'execution_cancelled','goal_id':goal_id,'text':'接收器启动已取消'})
+                return
+            receiver=subprocess.Popen(['sudo','-n','/usr/bin/python3','-u',str(source),token,'300','--gui-lifeline'],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+            self.receiver=receiver
+            if self.closing or self.cancel_requested or goal_id!=self.executing_goal_id:
+                receiver.stdin.close()
+            with log.open('w') as f:
+                first=receiver.stdout.readline()
+                if first.strip()=='RECEIVER_WAIT_MODE':
+                    f.write(first)
+                    f.flush()
+                    self.queue.put({'event':'receiver_wait_mode','goal_id':goal_id})
+                    first=receiver.stdout.readline()
+                f.write(first)
+                f.flush()
+                if first.strip()!='RECEIVER_READY':
+                    output=first+receiver.stdout.read()
+                    f.write(output[len(first):])
+                    receiver.wait()
+                    if not output.strip():
+                        self.queue.put({'event':'execution_cancelled','goal_id':goal_id,'text':'接收器启动已取消'})
+                        return
+                    if '[Errno 98]' in output:
+                        detail='运动接收端口被占用，请等待上一会话释放后重新选点'
+                    elif 'does not report RL_MIX' in output:
+                        detail='运控未就绪，请确认机器狗已用手柄站稳'
+                    else:
+                        detail=output.strip().splitlines()[-1][:200]
+                    self.queue.put({'event':'receiver_error','goal_id':goal_id,'text':f'接收器启动失败。{detail}\n记录 {log}'})
+                    return
+                self.queue.put({'event':'receiver_ready','token':token,'goal_id':goal_id,
+                                'receiver_prepare_s':round(time.monotonic()-started,3)})
+                for line in receiver.stdout:
+                    f.write(line)
+                    f.flush()
+                    try:
+                        row=json.loads(line)
+                        if 'commands' in row:
+                            self.queue.put({'event':'receiver_result','record':row,'path':str(log)})
+                    except ValueError:pass
+            receiver.wait()
+        except Exception as exc:
+            self.queue.put({'event':'receiver_error','goal_id':goal_id,'text':str(exc)})
+
+    def stop(self):
+        self.pending_auto_goal=None
+        self.cancel_requested=True
+        self.send({'action':'stop'})
+        self.release_receiver()
+        self.fields['result'].set('已请求停止，等待接收侧归零和停止记录')
+        self.execute_button.configure(state='disabled')
+        self.note('用户请求停止')
+
+    def scale(self,step):
+        self.zoom=max(4,min(22,self.zoom+step))
+        self.render()
+
+    def project(self,x,y):
+        scale=self.zoom/.05
+        cx,cy=self.center
+        return self.canvas.winfo_width()/2+(x-cx)*scale,self.canvas.winfo_height()/2-(y-cy)*scale
+
+    def render(self):
+        c=self.canvas
+        if not c.winfo_ismapped():return
+        c.delete('all')
+        if not self.center:
+            c.create_text(c.winfo_width()/2,c.winfo_height()/2,text='等待当前会话的实时定位与雷达地图',fill='white',font=('Sans',16))
+            return
+        if self.map:
+            png,origin,size,resolution=self.map
+            key=(png,self.zoom)
+            if getattr(self,'photo_key',None)!=key:
+                self.photo=tk.PhotoImage(data=png).zoom(self.zoom)
+                self.photo_key=key
+            x,y=self.project(origin[0],origin[1]+size*resolution)
+            c.create_image(x,y,image=self.photo,anchor='nw')
+        for points,color,width in [(self.trace,'#23a77b',3),(self.path,'#2186dc',3)]:
+            if len(points)>1:
+                c.create_line(*[a for p in points for a in self.project(*p)],fill=color,width=width)
+        if self.goal:
+            x,y=self.project(*self.goal)
+            c.create_oval(x-10,y-10,x+10,y+10,outline='#efb42a',width=3)
+            c.create_line(x-15,y,x+15,y,fill='#efb42a',width=2)
+            c.create_line(x,y-15,x,y+15,fill='#efb42a',width=2)
+            c.create_text(x+15,y-17,text='目标',fill='#9f5c00',anchor='sw',font=('Sans',11,'bold'))
+        if self.pose:
+            x,y,yaw=self.pose
+            footprint=[]
+            for dx,dy in [(.3,.15),(.3,-.15),(-.3,-.15),(-.3,.15)]:
+                footprint.extend(self.project(x+dx*math.cos(yaw)-dy*math.sin(yaw),y+dx*math.sin(yaw)+dy*math.cos(yaw)))
+            c.create_polygon(*footprint,fill='',outline='#d25454',width=2,dash=(5,4))
+            px,py=self.project(x,y)
+            ax,ay=self.project(x+.16*math.cos(yaw),y+.16*math.sin(yaw))
+            c.create_line(px,py,ax,ay,fill='#d33d42',width=4,arrow='last')
+            c.create_oval(px-5,py-5,px+5,py+5,fill='#d33d42',outline='white')
+        length=.5*self.zoom/.05
+        c.create_line(25,35,25+length,35,fill='white',width=3)
+        c.create_text(25,48,text='0.5 米',fill='white',anchor='nw')
+        c.create_text(15,c.winfo_height()-15,text='深灰 未观测区域    虚线 厂商配置足迹',fill='white',anchor='sw')
+
+    def event(self,row):
+        kind=row['event']
+        if kind in ('state','ready','error'):
+            self.stage=row['text']
+            self.stage_var.set(self.stage)
+            self.note(self.stage)
+            if kind=='ready':
+                self.ready=True
+                self.plan_button.configure(state='normal')
+                if not self.workbench:
+                    self.open_rviz()
+                    self.open_camera()
+            if kind=='error' and self.executing:
+                self.release_receiver()
+                self.executing=False
+                self.plan_button.configure(state='normal')
+                self.maybe_execute()
+        elif kind=='session':
+            self.location.set('记录会话\n'+row['id'])
+            self.note('NX 记录 '+row['path'])
+        elif kind=='notice':
+            self.note(row['text'])
+        elif kind=='route_recovery':
+            self.stage_var.set('停车等待重规划')
+            self.fields['result'].set(row['text'])
+            self.note(row['text'])
+        elif kind=='pose':
+            self.pose=(row['x'],row['y'],row['yaw'])
+            self.last_pose_time=time.monotonic()
+            if self.center is None:self.center=self.pose[:2]
+            self.trace.append(self.pose[:2])
+            self.trace=self.trace[-12000:]
+            health='定位有效' if row['localization']=='PREVIEW_ONLY' and row['age']<.5 and not row.get('fault') else '定位待恢复'
+            self.fields['pose'].set('x %.3f  y %.3f m  朝向 %.1f°\n数据年龄 %.0f ms  %s'%(row['x'],row['y'],math.degrees(row['yaw']),row['age']*1000,health))
+            if self.goal is not None and getattr(self,'goal_yaw',None) is not None:
+                distance=math.dist(self.pose[:2],self.goal)
+                difference=row['yaw']-self.goal_yaw
+                angle=abs(math.degrees(math.atan2(math.sin(difference),math.cos(difference))))
+                self.fields['goal'].set('目标 x %.3f  y %.3f m\n剩余 %.1f cm，角差 %.1f°\n到达条件：≤15 cm 且 <120°'%(*self.goal,distance*100,angle))
+            if row.get('fault'):self.stage_var.set('定位故障 '+row['fault'])
+            self.render()
+        elif kind=='map':
+            self.map=(row['png'],row['origin'],row['size'],row['resolution'])
+            self.last_map_time=time.monotonic()
+            self.render()
+        elif kind=='map_status':
+            self.last_map_time=time.monotonic()
+            self.map_health='局部观测新鲜' if row['local_age']<.5 else '局部观测过期'
+            self.fields['avoid'].set(self.map_health+'\n'+self.avoid_state)
+        elif kind=='goal':
+            self.goal=(row['x'],row['y'])
+            self.goal_yaw=row.get('yaw')
+            self.goal_id=row.get('goal_id',0)
+            self.fields['goal'].set('目标 x %.3f  y %.3f m\n正在规划'%self.goal)
+            self.fields['result'].set('目标已设置，规划成功后自动执行')
+        elif kind=='path':
+            self.path=row['points']
+            self.fields['goal'].set('目标 x %.3f  y %.3f m\n路径 %d 点，长 %.2f m'%(*self.goal,len(self.path),sum(math.dist(a,b) for a,b in zip(self.path,self.path[1:]))))
+            if not self.executing:self.execute_button.configure(state='normal')
+            self.render()
+        elif kind=='velocity':
+            self.velocities[row['stage']]=row
+            self.fields['velocity'].set('\n'.join('%s  %.3f m/s  %.3f rad/s'%(label,self.velocities[s]['vx'],self.velocities[s]['wz'])
+                for s,label in [('raw','控制器'),('smoothed','优化后'),('filtered','避障后')] if s in self.velocities))
+            if row['stage']=='smoothed':self.last_smooth=row
+            if row['stage']=='filtered':
+                self.last_filtered=row
+                if not getattr(self,'collision_status',None):
+                    blocked=self.last_smooth and (abs(self.last_smooth['vx'])>.005 or abs(self.last_smooth['wz'])>.005) and abs(row['vx'])<.001 and abs(row['wz'])<.001
+                    self.avoid_state='碰撞监测归零' if blocked else '碰撞监测有实时输出'
+                self.fields['avoid'].set(self.map_health+'\n'+self.avoid_state)
+        elif kind=='collision':
+            self.collision_status=row
+            if not row['sources_valid']:
+                self.avoid_state='避障观测无效，保持停车'
+            elif row['blocked']:
+                self.avoid_state='%s 停止区内 %d 个回波'%(row.get('polygon','StopZone'),row.get('point_count',0))
+            elif row.get('polygon')=='ApproachZone':
+                self.avoid_state='预测前进或转身将碰撞，提前减速'
+            else:
+                self.avoid_state='停止区已清空，避障观测有效'
+            self.fields['avoid'].set(self.map_health+'\n'+self.avoid_state)
+        elif kind=='avoidance':
+            state=row['state']
+            if state=='resumed':
+                text=('观测恢复' if row.get('reason')=='observation' else '障碍解除')+'，已重新规划并恢复当前目标'
+                self.stage_var.set('执行中')
+            else:
+                text=('观测恢复等待，保持停车并保留目标' if row.get('reason')=='observation' else '避障等待 %.1f 秒，目标保留（最多60秒）'%row['wait_s'])
+                if state in ('clearing','ready'):text+=('\n新鲜观测已恢复，正在稳定确认并重新规划' if row.get('reason')=='observation' else '\n停止区已清空，正在确认并重新规划')
+                self.stage_var.set('观测恢复等待' if row.get('reason')=='observation' else '避障等待')
+            self.fields['result'].set(text)
+            if state!=getattr(self,'avoidance_phase',None):self.note(text.replace('\n','  '))
+            self.avoidance_phase=state
+        elif kind=='control_segment':
+            self.stage_var.set('原地转向，只调整朝向' if row['kind']=='turn' else '沿当前路径行走')
+        elif kind=='execution':
+            self.fields['feedback'].set('模式 %s  子步态 %s  电机检查 %s\n实际发送 vx %.3f  wz %.3f\n反馈 %s  序号 %s'%(row['mode'],row.get('motion_mode'),row.get('motor_status'),row['vx'],row['wz'],'新鲜' if row['feedback_fresh'] else '过期',row['seq']))
+            if 'measured_vx' in row:
+                text=self.fields['feedback'].get()
+                self.fields['feedback'].set(text+'\n定位估计 vx %.3f  wz %.3f'%(row['measured_vx'],row['measured_wz']))
+        elif kind=='latency':
+            delay=row.get('selection_to_first_command_s')
+            if delay is not None:
+                self.note('选点到首个运动指令 %.2f 秒'%delay)
+        elif kind=='receiver_wait_mode':
+            if self.executing and row['goal_id']==self.executing_goal_id and not self.cancel_requested:
+                self.fields['result'].set('路径已生成，正在等待运控进入站稳可执行状态（RL_MIX）')
+        elif kind=='receiver_ready':
+            if row['goal_id']!=self.executing_goal_id:
+                return
+            if self.closing or self.cancel_requested or not self.executing or row['goal_id']!=self.goal_id:
+                self.release_receiver()
+                self.note('执行已取消')
+                self.executing=False
+                self.plan_button.configure(state='normal')
+                self.maybe_execute()
+            else:
+                self.send({'action':'execute','token':row['token'],'goal_id':row['goal_id'],
+                           'receiver_prepare_s':row.get('receiver_prepare_s')})
+        elif kind=='auto_execute':
+            if row['goal_id']==self.goal_id:
+                self.pending_auto_goal=row['goal_id']
+                self.maybe_execute()
+        elif kind=='execution_cancelled':
+            if row['goal_id']==self.executing_goal_id:
+                self.release_receiver()
+                self.executing=False
+                self.note(row['text'])
+                self.maybe_execute()
+        elif kind in ('receiver_error','result'):
+            if kind=='receiver_error' and row.get('goal_id')!=self.executing_goal_id:
+                return
+            self.executing=False
+            self.plan_button.configure(state='normal')
+            self.execute_button.configure(state='disabled')
+            if kind=='receiver_error':
+                self.fields['result'].set(row['text'])
+                self.note(row['text'])
+            else:
+                text=row['state']
+                if 'goal_error_m' in row:text+='\n距目标 %.1f cm'%(row['goal_error_m']*100)
+                if 'stop_linear_speed_estimate_m_s' in row:text+='\n停止后定位速度估计 %.3f m/s'%row['stop_linear_speed_estimate_m_s']
+                if 'error' in row:text+='\n'+row['error']
+                self.fields['result'].set(text)
+                self.stage_var.set(row['state'])
+                self.note(text.replace('\n','  ')+'  已保存 '+row['path'])
+                with (STATE/'最近导航结果.txt').open('w') as f:
+                    f.write('目标坐标 '+str(self.goal)+'\n'+text+'\nNX 记录 '+row['path']+'\n')
+            self.maybe_execute()
+        elif kind=='receiver_result':
+            r=row['record']
+            self.note('RK 已发送 %d 条结束零速度，结束原因 %s'%(r['stop_packets'],r['reason']))
+        elif kind=='disconnected':
+            self.close_camera()
+            self.release_receiver()
+            self.ready=False
+            self.plan_button.configure(state='disabled')
+            self.execute_button.configure(state='disabled')
+            self.stage_var.set('连接已结束')
+            self.connect_button.configure(state='normal')
+            if self.closing or self.workbench:self.root.destroy()
+        elif kind=='closed':
+            self.note(row['text'])
+
+    def poll(self):
+        while True:
+            try:row=self.queue.get_nowait()
+            except queue.Empty:break
+            if row['event']=='workbench_command':
+                command=row['command']
+                if command['action']=='close':
+                    self.close()
+                    if not self.session or self.session.poll() is not None:
+                        return
+                elif command['action']=='stop':
+                    self.stop()
+                elif self.ready and not self.closing:
+                    self.send(command)
+                continue
+            self.record.write(json.dumps(row,ensure_ascii=False)+'\n')
+            self.record.flush()
+            self.event(row)
+            if (self.closing or self.workbench) and row['event']=='disconnected':
+                return
+        if self.last_pose_time and time.monotonic()-self.last_pose_time>1.:
+            self.fields['pose'].set('定位数据超过 1 秒未更新')
+            self.execute_button.configure(state='disabled')
+        if self.last_map_time and time.monotonic()-self.last_map_time>1.5:
+            self.fields['avoid'].set('雷达地图超过 1.5 秒未更新')
+            self.execute_button.configure(state='disabled')
+        self.root.after(80,self.poll)
+
+    def maybe_execute(self):
+        if self.pending_auto_goal==self.goal_id and not self.executing and not self.closing:
+            self.execute()
+
+    def close(self):
+        self.close_camera()
+        self.closing=True
+        self.stop()
+        self.send({'action':'close'})
+        if getattr(self,'viewer',None) and self.viewer.poll() is None:self.viewer.terminate()
+        self.stage_var.set('正在停止并保存，请等待')
+        if not self.session or self.session.poll() is not None:self.root.destroy()
+
+
+if __name__=='__main__':
+    workbench=sys.argv[1:]==['--workbench']
+    with (STATE/'desktop.lock').open('a+') as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            if workbench:
+                print('已有导航会话，请结束该会话后再从工作台启动。',flush=True)
+                raise SystemExit(2)
+            from tkinter import messagebox
+            popup=tk.Tk()
+            popup.withdraw()
+            messagebox.showinfo('室外语义导航','已有导航窗口。请先关闭该窗口并等待保存完成，再打开室外语义导航。',parent=popup)
+            popup.destroy()
+            raise SystemExit(0)
+        root=tk.Tk()
+        if workbench:
+            root.withdraw()
+        app=App(root,workbench)
+        signal.signal(signal.SIGTERM,lambda *_:root.after(0,app.close))
+        root.mainloop()

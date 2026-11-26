@@ -1,0 +1,143 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Global Options:
+    Background Color: 30; 34; 40
+    Fixed Frame: terrain_odom
+    Frame Rate: 15
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Reference grid (initial body Z=0, not ground)
+    Enabled: false
+    Cell Size: 1
+    Plane: XY
+  - Class: rviz_default_plugins/PointCloud2
+    Name: All surface candidates (raw diagnostic)
+    Enabled: false
+    Topic:
+      Value: /terrain/elevation_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 5
+    Size (m): 0.045
+    Style: Flat Squares
+    Color Transformer: AxisColor
+    Axis: Z
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Space observations (including overhead)
+    Enabled: false
+    Topic:
+      Value: /terrain/obstacle_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 5
+    Size (m): 0.025
+    Style: Points
+    Color Transformer: FlatColor
+    Color: 255; 120; 40
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Full deskewed observations
+    Enabled: true
+    Topic:
+      Value: /terrain/points_odom
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 5
+    Size (m): 0.015
+    Style: Points
+    Color Transformer: AxisColor
+    Axis: Z
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Ground candidates (green, not verified traversable)
+    Enabled: false
+    Topic:
+      Value: /terrain/ground_candidate_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 2
+    Size (m): 0.045
+    Style: Flat Squares
+    Color Transformer: FlatColor
+    Color: 60; 210; 110
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Lower surfaces (cyan, not identified ground)
+    Enabled: false
+    Topic:
+      Value: /terrain/lower_surface_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 2
+    Size (m): 0.035
+    Style: Points
+    Color Transformer: FlatColor
+    Color: 60; 175; 220
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Positive above-surface observations (red)
+    Enabled: false
+    Topic:
+      Value: /terrain/spatial_obstacle_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 2
+    Size (m): 0.025
+    Style: Points
+    Color Transformer: FlatColor
+    Color: 255; 75; 65
+    Decay Time: 0
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Unclassified observations (amber, not free)
+    Enabled: false
+    Topic:
+      Value: /terrain/unclassified_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Depth: 2
+    Size (m): 0.015
+    Style: Points
+    Color Transformer: FlatColor
+    Color: 220; 165; 65
+    Decay Time: 0
+  - Class: rviz_default_plugins/TF
+    Name: Full 3D frames
+    Enabled: false
+    Frame Timeout: 1
+    Show Names: true
+    Marker Scale: 0.3
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 8
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+      Pitch: 0.65
+      Yaw: 0.8
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/Measure
+  - Class: rviz_default_plugins/PublishPoint
+    Single click: true
+    Topic: /clicked_point
+Window Geometry:
+  Width: 1280
+  Height: 800

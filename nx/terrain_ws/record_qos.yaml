@@ -1,0 +1,12 @@
+# Recording subscription history is independent of publisher/algorithm QoS.
+# Buffer critical 200 Hz IMU while recorder callbacks handle large point clouds.
+/front_lidar/imu:
+  history: keep_last
+  depth: 1000
+  reliability: reliable
+  durability: volatile
+/front_lidar:
+  history: keep_last
+  depth: 50
+  reliability: best_effort
+  durability: volatile

@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>L1 EDU 机器狗工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1419;color:#e4eff1;font:16px system-ui,"Microsoft YaHei",sans-serif}header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid #273940}header strong{font-size:21px}small{color:#9db0b7}main{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,23vw,320px);gap:16px;padding:16px 24px;min-height:calc(100dvh - 182px)}section,aside{border:1px solid #273940;border-radius:14px;background:#111f25;overflow:hidden}.map{position:relative;min-height:420px;background:#0b171e}canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}.overlay{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.overlay>*{pointer-events:auto}.tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}button,.chip{border:1px solid #34505a;background:#14272f;color:inherit;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:#64ddcd;color:#9ff9ea}button:disabled{opacity:.5;cursor:default}aside{padding:18px;align-self:start}h2{font-size:16px;margin:0 0 14px}p{line-height:1.45}article+article{border-top:1px solid #2a3b42;margin-top:18px;padding-top:18px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.primary{background:#80e1cf;color:#09241f;border-color:transparent;font-weight:700}.legend{position:absolute;bottom:14px;left:14px;pointer-events:none}.chip small{color:#a6bec6}footer{border-top:1px solid #273940;border-bottom:0;padding-block:12px}.accent{color:#8ff1dd}@media(max-width:760px){main{grid-template-columns:1fr;padding:12px}.map{min-height:clamp(340px,58vh,540px)}header,footer{padding-inline:12px}.overlay{flex-wrap:wrap}.tools{justify-content:flex-start}}
+nav{display:flex;gap:8px;padding:10px 24px;border-bottom:1px solid #273940;overflow-x:auto}nav button{flex:none;white-space:nowrap}nav button[aria-selected=true]{background:#244440;color:#a2f7e7;border-color:#4d9e91}h3{font-size:14px;color:#9db0b7}.module-list{display:grid;gap:9px;margin:14px 0}.module-row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #273940;padding:8px 0;font-size:14px}.module-row span:last-child{text-align:right;color:#9fe7da}.workspace{padding:clamp(16px,4vw,48px);display:grid;align-content:start;gap:20px}.workspace h1{margin:0;font-size:clamp(22px,4vw,34px)}.workspace p{color:#a6bec6;margin:0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}.cards article{background:#14262e;border:1px solid #2b434d;margin:0;padding:18px;border-radius:10px}.map[hidden],.workspace[hidden]{display:none}code{overflow-wrap:anywhere;font-size:13px}@media(max-width:760px){nav{padding-inline:12px}}
+main{grid-template-columns:clamp(180px,16vw,228px) minmax(0,1fr) clamp(208px,19vw,280px);gap:12px;padding:14px 18px}.workbench{padding:14px;background:#101e26}.bench-head{display:flex;align-items:center;justify-content:space-between}.bench-head h2{margin:0}.workbench h3{padding-top:12px;border-top:1px solid #2c404a;letter-spacing:.06em}.switches{display:grid;gap:6px}.switches button{text-align:left}.switches [aria-pressed]{display:flex;align-items:center;justify-content:space-between}.switches [aria-pressed]::after{content:"";width:26px;height:14px;border-radius:20px;background:radial-gradient(circle at 7px center,#a5b4be 4px,transparent 5px),#344653}.switches [aria-pressed=true]::after{background:radial-gradient(circle at 19px center,#caffed 4px,transparent 5px),#246a60}.map{background:radial-gradient(ellipse at 50% 56%,#122b35,#080f17 75%)}aside .summary{display:grid;gap:8px}.summary article{border:1px solid #304752;background:#162832;padding:12px;border-radius:9px;margin:0}.summary article strong{display:block;margin-bottom:4px}.summary small,#notice{font-size:13px;color:#a5bac6}.bench-closed{grid-template-columns:max-content minmax(0,1fr) clamp(208px,19vw,280px)}@media(max-width:1000px){main,.bench-closed{grid-template-columns:190px minmax(0,1fr)}aside{grid-column:2}.map{min-height:55vh}}@media(max-width:630px){main,.bench-closed{grid-template-columns:minmax(0,1fr);padding:10px}aside{grid-column:1}.map{grid-row:1}.workbench .switches{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.video-stage{position:relative;width:100%;aspect-ratio:16/9;background:#070e15;border:1px solid #304752;border-radius:12px;display:grid;place-items:center;overflow:hidden}.video-stage video{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}.video-stage video[hidden]{display:none}.video-config{display:flex;gap:8px;flex-wrap:wrap}.video-config input[type=url]{flex:1 1 200px;min-width:0;border:1px solid #34505a;border-radius:8px;background:#0b1720;color:inherit;padding:8px;font:inherit}.interaction-log{padding-left:20px;font-size:14px;color:#a5bac6;line-height:1.7}.workspace.video-workspace{padding:clamp(12px,2vw,24px);gap:12px}.video-stage:fullscreen{width:100%;height:100%;border:0}.video-stage:fullscreen video{object-fit:contain}.map[hidden]{display:none}
+.workbench[hidden],.switches[hidden]{display:none}main.no-bench{grid-template-columns:minmax(0,1fr) clamp(208px,19vw,280px)}#bench-context{margin-top:14px}#bench-context .video-config{display:grid;grid-template-columns:minmax(0,1fr);width:100%}#bench-context input[type=url]{width:100%}#bench-context small{line-height:1.5}@media(max-width:1000px){main.no-bench{grid-template-columns:minmax(0,1fr)}main.no-bench aside{grid-column:1}}@media(max-width:630px){#bench-context .video-config{grid-template-columns:repeat(2,minmax(0,1fr))}#bench-context input[type=url]{grid-column:1/-1}}
+body{background:#080c10;color:#dce7ed}header,nav,footer{background:#10171d;border-color:#27343e}header{padding-block:12px}nav{padding-block:7px}nav button[aria-selected=true]{background:#284259;border-color:#719ac0;color:#e3f2ff}main{gap:10px;padding:10px 14px}.map{background:#05090d}.workbench,aside,.workspace{background:#111920;border-color:#283741;border-radius:6px}.video-workspace{background:#080d12;align-content:start}.video-stage{background:#030507;border-radius:5px}.video-stage>span{color:#a1b0bb;font-size:14px}.scene-label{position:absolute;left:12px;top:12px;z-index:2;border-left:2px solid #577d9c;background:#0a111bd9;color:#c7d9e6;padding:8px 10px;pointer-events:none;font-size:13px}.vision-box{position:absolute;inset:28% 32%;z-index:2;border:1px solid #7ad8aa;color:#c5ffe0;padding:6px;pointer-events:none}.vision-box[hidden]{display:none}.interaction-group{border-top:1px solid #2a3b42;margin-top:14px;padding-top:14px}.interaction-group h3{color:#dce7ed;margin:0 0 8px}.interaction-group p{margin:8px 0 0;font-size:13px;color:#a5bac6}
+:root{color-scheme:dark}body{background:#050709}header{border-bottom:0}header strong{font-size:16px;letter-spacing:.045em}nav button{border-radius:4px;padding:6px 12px;background:#101920;border-color:#263743}nav button[aria-selected=true]{box-shadow:inset 0 -2px #91b6d5}.map{background:#030608}.scene-tools{pointer-events:auto;display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;background:#101820;border:1px solid #33434e;padding:3px;gap:3px;border-radius:4px}.scene-tools span{padding-inline:8px;font-size:13px;color:#a9c0d2}.scene-tools button{border-radius:3px;padding:5px 7px;background:#19242d}.workbench h3{margin-bottom:7px}.switches button[aria-pressed]{border-color:transparent;background:transparent;padding:7px 4px}.switches button[aria-pressed]:hover{background:#1a2933}.scene-tools button:hover{background:#243a4b}
+@media(min-width:1001px){
+ body{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:100dvh}
+ header{grid-area:1/1;padding:9px 14px;gap:12px;border-bottom:1px solid #27343e}header .chip{font-size:12px;padding:4px 6px}nav{grid-area:1/2;align-items:center;padding:7px 12px}
+ main{grid-column:1/-1;position:relative;display:grid;min-height:calc(100dvh - 90px);padding:0;isolation:isolate;--left:clamp(190px,17vw,258px);--right:clamp(215px,19vw,288px);grid-template-columns:minmax(0,1fr) var(--right)}
+ main.bench-closed{--left:128px;grid-template-columns:minmax(0,1fr) var(--right)}
+ .map,.video-workspace{grid-column:1/-1;grid-row:1;min-height:calc(100dvh - 90px);border:0;border-radius:0}
+ .map .overlay{left:calc(var(--left) + 24px);right:calc(var(--right) + 24px);align-items:flex-start}.map .legend{left:calc(var(--left) + 24px)}
+ .workbench{position:absolute;z-index:2;width:var(--left);top:14px;left:12px;max-height:calc(100% - 28px);overflow:auto;background:#101820f2}
+ main:has(.map:not([hidden])) aside,main:has(.video-workspace:not([hidden])) aside{position:absolute;z-index:2;width:var(--right);top:14px;right:12px;max-height:calc(100% - 28px);overflow:auto;background:#101820f2}
+ main.no-bench{padding:12px}.video-workspace{padding:20px calc(var(--right) + 28px) 20px calc(var(--left) + 28px);background:#05080b}.video-stage{max-height:calc(100dvh - 170px);margin:auto}
+ footer{grid-column:1/-1;padding:7px 14px}
+}
+.map-hud{display:grid;gap:4px;background:#101820d9;border-left:2px solid #688eae;padding:8px 10px;color:#adc1cf;font-size:12px}.map-hud strong{font-weight:600;color:#d2e5f1}.map-hud span{display:block}main.scene-clean aside{display:none}@media(min-width:1001px){main.scene-clean{--right:0px}.map .overlay{gap:8px}}
+.recorded-image{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}.recorded-image[hidden]{display:none}.nav-seg{margin:0 0 14px}.nav-seg+article{padding-top:14px}@media(min-width:1001px){main.nav-page:not(.scene-clean){--right:clamp(270px,23vw,360px)}}.nav-seg h2{margin-bottom:8px}.nav-seg-frame{display:grid;place-items:center;aspect-ratio:4/3;max-height:245px;overflow:hidden;background:#060b10;border:1px solid #293e49;border-radius:6px}.nav-seg-frame img{width:100%;height:100%;min-height:0;object-fit:contain;grid-area:1/1}.nav-seg-frame small{grid-area:1/1;color:#a5bac6;text-align:center;padding:8px}.nav-seg-frame [hidden]{display:none!important}.goal-confirm{border:1px solid #597b88;border-radius:6px;padding:8px;margin:8px 0}.goal-confirm p{margin:0 0 8px;font-size:13px}.goal-confirm button{margin-right:4px}.nav-seg h2{display:flex;align-items:center;justify-content:space-between;gap:6px}.nav-seg h2 small{font-variant-numeric:tabular-nums;font-weight:500}</style>
+<style>
+.nav-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.nav-actions[hidden]{display:none}
+.nav-actions #pick[aria-pressed=true]{background:#a7d9fc;color:#081522}
+.nav-actions #cancel:not(:disabled){border-color:#be6969;color:#ffd3d3}
+.map canvas.goal-picking{cursor:crosshair}
+.map .navigation-drawing{inset:0;pointer-events:none}
+.navigation-help{min-height:2.5em;line-height:1.45;color:#a9bdc9}
+</style>
+<style id="l1-control-theme">
+:root{color-scheme:dark;--l1-bg:#060d17;--l1-panel:#0b1725;--l1-line:#20394d;--l1-accent:#58e6de;--l1-text:#dcebf5;--l1-muted:#a5bbcd}
+body{color:var(--l1-text);background:var(--l1-bg);font-family:system-ui,"Noto Sans CJK SC",sans-serif}
+header,nav,footer{background:#0a1523;border-color:var(--l1-line)}
+header{border-left:3px solid var(--l1-accent)}
+header strong{font-size:16px;font-weight:750;letter-spacing:.055em}
+header .chip{border-color:#305361;background:#0b222c;color:#a0f8ec}
+nav button{background:#101e2e;border-color:#263e52;color:#b9d0e1}
+nav button[aria-selected=true]{background:#12343e;color:#a4fff2;border-color:#3b928f;box-shadow:inset 0 -2px var(--l1-accent)}
+.workbench,aside,.workspace{background:var(--l1-panel);border-color:var(--l1-line);box-shadow:0 8px 26px #0004}
+.bench-head{padding-bottom:10px;border-bottom:1px solid var(--l1-line)}
+.bench-head h2,.map-hud strong,.nav-seg h2{color:#a1f4ed}
+h3,.module-row span:first-child,small{color:var(--l1-muted)}
+.workbench h3,.module-row,article+article,.interaction-group{border-color:var(--l1-line)}
+.map{background:radial-gradient(ellipse at 54% 40%,#102235 0%,#091523 55%,#050b13 100%)}
+.map-hud,.scene-tools,.legend{background:#0b1826;border-color:#335369}
+.map-hud{border-left-color:var(--l1-accent)}
+.scene-tools button,button,.chip{background:#112436;border-color:#315168}
+button:hover,button[aria-pressed=true]{background:#12363f;color:#a4fff2;border-color:#55aaa6}
+button:focus-visible{outline:2px solid var(--l1-accent);outline-offset:2px}
+button.primary{background:#59e2d5;color:#062126;border-color:#74efe3}
+button:disabled{opacity:.48}
+.switches [aria-pressed=true]::after{background:radial-gradient(circle at 19px center,#ddfffc 4px,transparent 5px),#267b79}
+.nav-seg-frame,.video-stage{background:#050b12;border-color:#36586d}
+.nav-seg-frame{position:relative}
+.nav-seg-frame::before,.nav-seg-frame::after{content:"";position:absolute;z-index:1;width:12px;height:12px;pointer-events:none}
+.nav-seg-frame::before{top:0;left:0;border-top:2px solid var(--l1-accent);border-left:2px solid var(--l1-accent)}
+.nav-seg-frame::after{bottom:0;right:0;border-bottom:2px solid var(--l1-accent);border-right:2px solid var(--l1-accent)}
+.scene-label{background:#0b1826;border-left-color:var(--l1-accent)}
+.goal-confirm{background:#251d16;border-color:#bd8b4d}
+#map-source,#map-count{font-variant-numeric:tabular-nums}
+</style>
+<header><strong>L1 EDU 机器狗工作台</strong><span class="chip accent"><span id="data-badge">L1 实机记录</span></span></header>
+<nav id="modules" aria-label="功能模块"></nav><main><section class="workbench" id="workbench"><div class="bench-head"><h2 id="bench-title">工作台</h2><button id="collapse" aria-expanded="true" aria-controls="bench-body">收起</button></div><div id="bench-body"><h3>地图图层</h3><div class="switches"><button id="points" aria-pressed="true">环境点云</button><button id="grid" aria-pressed="true">坐标网格</button><button id="axes" aria-pressed="false">坐标轴</button><button id="path" aria-pressed="true">规划路径</button><button id="trail" aria-pressed="true">行走轨迹</button><button id="zones" aria-pressed="true">局部地图与停止区</button></div><h3>点云着色</h3><div class="grid"><button id="semantic" aria-pressed="true">地面区分</button><button id="height" aria-pressed="false">按高度</button></div><h3>视角</h3><div class="grid"><button id="top">二维俯视</button><button id="reset">三维视角</button><button id="plus" aria-label="放大地图">＋</button><button id="minus" aria-label="缩小地图">−</button></div><h3>快捷操作</h3><div class="switches"><button id="record">查看 L1 实机记录</button><button id="demo">运行导航演示</button><button id="clear">清除轨迹</button></div><p id="notice" role="status"></p></div><div id="bench-context" class="switches" hidden></div></section><section class="map"><canvas aria-label="模拟三维点云地图"></canvas><div class="overlay"><div class="map-hud"><strong>FIXED FRAME · terrain_odom</strong><span id="map-count"></span><span id="map-source"></span></div><div class="scene-tools"><span id="view-label">三维视角</span><button id="scene-top">俯视</button><button id="scene-task" aria-pressed="true">任务面板</button><button id="scene-in" aria-label="放大地图">＋</button><button id="scene-out" aria-label="缩小地图">−</button><button id="scene-reset">复位视角</button></div></div><span class="legend chip"><small>青色 地面　</small><small style="color:#ffb86d">橙色 机器狗</small></span></section>
+<section id="workspace" class="workspace" hidden></section><aside><div id="navigation"><article><h2>设备状态</h2><div class="grid"><small>数据来源</small><b id="nav-source">实机记录</b><small>任务</small><b id="state">待命</b></div></article><article><h2>导航任务</h2><p><small id="target">尚未选择目标点</small></p><div class="grid"><button id="pick">地图选点</button><button id="run" class="primary" disabled>模拟导航</button><button id="cancel" disabled>取消任务</button></div></article><article><h2>定位与避障</h2><div class="module-list"><div class="module-row"><span>定位</span><span>FAST-LIO</span></div><div class="module-row"><span>坐标系</span><span>terrain_odom</span></div><div class="module-row"><span>全局 / 局部地图</span><span>10 × 10 / 5 × 5 m</span></div><div class="module-row"><span>硬停止区</span><span>0.710 × 0.465 m</span></div><div class="module-row"><span>碰撞预测</span><span>前视 1.2 s</span></div></div><h2>速度上限</h2><div class="module-list"><div class="module-row"><span>前进上限</span><span>0.45 m/s</span></div><div class="module-row"><span>转向上限</span><span>0.90 rad/s</span></div></div><button disabled>停止实机导航</button></article></div><div id="module-panel" hidden></div></aside></main>
+<footer><small>地图操作：拖动旋转 · 滚轮缩放</small><small>局部地图坐标 / m</small></footer>
+<script type="application/json" id="l1-record">{"id":"","points":[],"pose":[0,0],"trace":[],"collision":{},"overlay":""}</script>
+<script>
+const by = id => document.getElementById(id);
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d'); const recorded=JSON.parse(by('l1-record').textContent); let recordMode=true;
+let angle=-.25, tilt=.59, zoom=1, w=0, h=0, s=1;
+let selection=null, picking=false, start=null, elapsed=0, robot=[-5,3], origin=robot;
+const heightColors=Array.from({length:16},(_,i)=>"hsl("+i*8+" 82% 56%)"); const cloud=[]; let trace=[];
+let seed=21;
+function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+for(let i=0;i<24500;i++){
+  const x=(random()-.5)*37, y=(random()-.5)*24;
+  const road=Math.abs(x)<15 && Math.abs(y)<9 && (Math.abs(x)>9 || Math.abs(y)>4);
+  const z=road?random()*.12:random()**2*(Math.abs(y)>8?4:1.5);
+  const hue=road?170:35+z*23;
+  cloud.push([x,y,z,'hsl('+hue+' 65% '+(road?32+random()*32:24+random()*34)+'%)']);
+}
+function project(x,y,z=0){
+  const c=Math.cos(angle),d=Math.sin(angle);
+  return [w/2+s*(x*c-y*d),h*.54+s*((x*d+y*c)*tilt-z*.8)];
+}
+function dot(position,color,radius,context=ctx){
+  context.beginPath();context.arc(...project(...position),radius,0,Math.PI*2);context.fillStyle=color;context.fill();
+}
+function draw(){
+  ctx.clearRect(0,0,w,h);
+  s=Math.min(w/(recordMode?18:45),h/(recordMode?13:31))*zoom;
+  if(by('grid').ariaPressed==='true'){
+    ctx.beginPath();ctx.strokeStyle='#40607066';ctx.lineWidth=1;
+    for(let i=-16;i<=16;i+=2){
+      ctx.moveTo(...project(i,-12));ctx.lineTo(...project(i,12));
+      if(Math.abs(i)<=12){ctx.moveTo(...project(-16,i));ctx.lineTo(...project(16,i));}
+    }
+    ctx.stroke();
+  }
+  const pointsVisible=by('points').ariaPressed==='true'; const displayed=recordMode?recorded.points:cloud;
+  by('map-count').textContent=pointsVisible?'点云 · '+displayed.length.toLocaleString('zh-CN')+(recordMode?' 个实测高程格':' 个模拟点'):'点云 · 已隐藏';
+  if(pointsVisible){
+    for(const [x,y,z,color] of displayed){
+      const [a,b]=project(x,y,z);
+      ctx.fillStyle=by('height').ariaPressed==='true'?heightColors[Math.max(0,Math.min(15,Math.floor(z*4)))]:color;ctx.fillRect(a,b,1.3,1.3);
+    }
+  }
+  if(selection){
+    if(by('path').ariaPressed==='true'){
+      ctx.beginPath();ctx.moveTo(...project(...robot));ctx.lineTo(...project(...selection));
+      ctx.strokeStyle='#c0adff';ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.stroke();ctx.setLineDash([]);
+    }
+    dot(selection,'#c0adff',5);
+  }
+  if(trace.length>1 && by('trail').ariaPressed==='true'){
+    ctx.beginPath();ctx.moveTo(...project(...trace[0]));
+    for(const position of trace.slice(1))ctx.lineTo(...project(...position));
+    ctx.strokeStyle='#79e7b1';ctx.lineWidth=2;ctx.stroke();
+  }
+  if(by('zones').ariaPressed==='true'){
+    for(const [rx,ry,color] of [[2.5,2.5,'#6ddedb'],[.355,.2325,'#ff836d']]){
+      const [x,y]=robot;
+      ctx.beginPath();
+      ctx.moveTo(...project(x-rx,y-ry));
+      for(const [dx,dy] of [[rx,-ry],[rx,ry],[-rx,ry]])ctx.lineTo(...project(x+dx,y+dy));
+      ctx.closePath();ctx.lineWidth=1.4;ctx.strokeStyle=color;ctx.stroke();
+    }
+  }
+  if(by('axes').ariaPressed==='true'){
+    for(const [axis,end,color] of [['X',[2,0,0],'#fa857a'],['Y',[0,2,0],'#84d9a8'],['Z',[0,0,2],'#90bdff']]){
+      const [x,y]=project(...end);
+      ctx.beginPath();ctx.moveTo(...project(0,0));ctx.lineTo(x,y);
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle=color;ctx.fillText(axis,x+4,y-4);
+    }
+  }
+  dot(robot,'#ffae5b',7);
+  if(recordMode){
+    ctx.beginPath();ctx.moveTo(...project(...robot));
+    ctx.lineTo(...project(robot[0]+.55*Math.cos(recorded.yaw),robot[1]+.55*Math.sin(recorded.yaw)));
+    ctx.strokeStyle='#ffe2ae';ctx.lineWidth=2;ctx.stroke();
+  }
+}
+new ResizeObserver(()=>{
+  const dpr=window.devicePixelRatio||1;
+  w=canvas.clientWidth;h=canvas.clientHeight;
+  canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw();
+}).observe(canvas);
+for(const id of ['points','path','grid','trail','zones','axes']) by(id).onclick=()=>{
+  by(id).ariaPressed=String(by(id).ariaPressed!=='true');draw();
+};
+by('top').onclick=()=>{angle=0;tilt=1;by('view-label').textContent='二维俯视';draw()};
+by('reset').onclick=()=>{angle=-.25;tilt=.59;zoom=1;by('view-label').textContent='三维视角';draw()};
+by('pick').onclick=()=>{ if(recordMode)return;
+  picking=!picking;by('pick').ariaPressed=String(picking);
+  by('target').textContent=picking?'点击地图选择地面坐标':selection?selection.map(v=>v.toFixed(1)).join('，')+' m':'尚未选择目标点';
+};
+let pointer=null;
+canvas.onpointerdown=e=>{pointer=[e.offsetX,e.offsetY,angle,tilt];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{
+  if(!pointer||picking)return;
+  angle=pointer[2]+(e.offsetX-pointer[0])*.008;
+  tilt=Math.max(.24,Math.min(1,pointer[3]+(e.offsetY-pointer[1])*.005));draw();
+};
+canvas.onpointercancel=()=>{pointer=null};
+canvas.onpointerup=e=>{
+  pointer=null;
+  if(!picking||start!==null)return;
+  const x=(e.offsetX-w/2)/s,y=(e.offsetY-h*.54)/(s*tilt);
+  selection=[x*Math.cos(angle)+y*Math.sin(angle),-x*Math.sin(angle)+y*Math.cos(angle)];
+  by('pick').click();by('run').disabled=false;draw();
+};
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();zoom=Math.min(3,Math.max(.6,zoom*Math.exp(-e.deltaY*.001)));draw();
+},{passive:false});
+function finish(message){
+  start=null;by('state').textContent=message;by('cancel').disabled=true;by('pick').disabled=false;by('run').disabled=false;
+}
+function animate(time){
+  if(start===null)return;
+  elapsed=Math.min(1,(time-start)/4200);
+  robot=origin.map((v,i)=>v+(selection[i]-v)*elapsed);trace.push(robot);if(trace.length>480)trace.shift();draw();
+  if(elapsed===1)finish('已到达');else requestAnimationFrame(animate);
+}
+by('run').onclick=()=>{
+  if(!selection||start!==null)return;
+  if(picking)by('pick').click();
+  start=performance.now();origin=robot;
+  by('run').disabled=true;by('pick').disabled=true;by('cancel').disabled=false;
+  by('state').textContent='模拟导航中';requestAnimationFrame(animate);
+};
+by('cancel').onclick=()=>finish('已取消');
+const modules = [
+  ['总览', true, '整机连接与运行状态', [['3588 桌面','启动面板、接收运控反馈'],['NX 感知计算','FAST-LIO 定位、地图、Nav2 规划'],['运控链路','3588 速度桥接至 mc_ctrl']], ['检查连接','实时自主导航']],
+  ['可视化导航', true, '导航任务', [], []],
+  ['机器狗交互', false, '互动控制', [], []],
+  ['日志与维护', false, '运行记录', [['3588 入口日志','~/.local/state/l1-navigation/'],['NX 会话事件','events.jsonl'],['目标执行结果','goal_<编号>/result.json'],['控制器拒绝记录','controller_rejection_*.json']], ['打开日志','校验备份']],
+  ['设备设置', false, '部署配置', [['部署','3588 + NX'],['导航环境','ROS 2 Humble'],['ROS 域','102'],['地图坐标系','terrain_odom']], ['应用配置']]
+];
+const tabs = by('modules');
+const map = document.querySelector('.map');
+const workspace = by('workspace');
+const panel = by('module-panel');
+function element(tag, value, className){
+  const node=document.createElement(tag);
+  if(value)node.textContent=value;
+  if(className)node.className=className;
+  return node;
+}
+const videoStage=element('div',null,'video-stage');
+const video=element('video');
+video.controls=true;video.playsInline=true;video.hidden=true;
+const videoHint=element('span','等待视频源'); const recordedImage=element('img'); recordedImage.src=recorded.overlay;recordedImage.alt='L1 实机语义分割叠加图';recordedImage.className='recorded-image';
+const sceneLabel=element('div','第一视角 · 等待视频源','scene-label');
+const visionBox=element('div','模拟目标：人员','vision-box');
+visionBox.hidden=true;
+videoStage.append(video,videoHint,sceneLabel,visionBox,recordedImage);
+const address=element('input');
+address.type='url';address.placeholder='输入视频流地址';address.setAttribute('aria-label','视频流地址');
+const videoStatus=element('small','支持浏览器可播放的视频流或本地视频。');
+const connect=element('button','打开视频','primary');
+const disconnect=element('button','断开');
+const fullscreen=element('button','全屏');
+const file=element('input');file.type='file';file.accept='video/*';file.hidden=true;
+const browse=element('button','选择本地视频');
+const videoConfig=element('div',null,'video-config'); const showRecord=element('button','查看实机分割记录');
+videoConfig.append(address,connect,disconnect,browse,fullscreen,showRecord,file);
+let objectUrl=null;
+function disconnectVideo(){
+  recordedImage.hidden=true;video.pause();video.removeAttribute('src');video.load();video.hidden=true;videoHint.hidden=false;
+  if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
+  file.value='';videoStatus.textContent='视频已断开。';sceneLabel.textContent='第一视角 · 等待视频源';
+}
+function playVideo(source){
+  video.src=source;video.hidden=false;videoHint.hidden=true;
+  videoStatus.textContent='正在加载视频…';
+  video.play().catch(()=>{});
+}
+connect.onclick=()=>{
+  let url;
+  try{url=new URL(address.value.trim());}catch{videoStatus.textContent='请输入完整的视频地址。';return;}
+  if(!['http:','https:'].includes(url.protocol)){
+    videoStatus.textContent='请使用浏览器可播放的 HTTP 或 HTTPS 视频地址。';return;
+  }
+  disconnectVideo();playVideo(url.href);
+};
+showRecord.onclick=()=>{
+  disconnectVideo();
+  recordedImage.hidden=false;videoHint.hidden=true;visionBox.hidden=true;
+  sceneLabel.textContent='L1 前视相机 · 实机分割记录';
+  videoStatus.textContent='会话 '+recorded.id+' · NX 保存的分割叠加图';
+};
+disconnect.onclick=disconnectVideo;
+browse.onclick=()=>file.click();
+file.onchange=()=>{
+  const selected=file.files[0];
+  if(!selected)return;
+  disconnectVideo();objectUrl=URL.createObjectURL(selected);playVideo(objectUrl);
+};
+fullscreen.onclick=async()=>{
+  try{await videoStage.requestFullscreen();}catch{videoStatus.textContent='当前窗口无法进入全屏。';}
+};
+video.onplaying=()=>{videoStatus.textContent='视频播放中';sceneLabel.textContent='第一视角 · 播放中';};
+video.onerror=()=>{if(video.hasAttribute('src'))videoStatus.textContent='无法播放，请检查地址、连接或视频编码。';};
+const interactionLog=element('ul',null,'interaction-log');
+const interactionGroups=[];
+function recordInteraction(channel,message){
+  interactionLog.prepend(element('li',new Date().toLocaleTimeString('zh-CN')+' · '+channel+' · '+message));
+  if(interactionLog.children.length>5)interactionLog.lastElementChild.remove();
+}
+function interactionGroup(title,initial){
+  const group=element('section',null,'interaction-group');
+  const controls=element('div',null,'grid');
+  const status=element('p',initial);
+  status.setAttribute('role','status');
+  group.append(element('h3',title),controls,status);interactionGroups.push(group);
+  return {controls,status};
+}
+function sample(group,channel,label,result){
+  const button=element('button',label);
+  button.onclick=()=>{
+    group.status.textContent=result;
+    recordInteraction(channel,result);
+  };
+  group.controls.append(button);
+}
+const voice=interactionGroup('语音','等待语音样例');
+sample(voice,'语音','问候样例','模拟识别「你好」 · 回复「你好，我在这里」');
+sample(voice,'语音','问状态样例','模拟识别「你在做什么」 · 回复「我正在待命」');
+const gesture=interactionGroup('手势','等待手势样例');
+sample(gesture,'手势','挥手样例','模拟识别挥手 · 触发问候');
+sample(gesture,'手势','点赞样例','模拟识别点赞 · 确认收到');
+const vision=interactionGroup('视觉感知','模拟识别框已关闭');
+const detection=element('button','显示识别框');
+detection.setAttribute('aria-pressed','false');
+detection.onclick=()=>{
+  visionBox.hidden=!visionBox.hidden;
+  detection.setAttribute('aria-pressed',String(!visionBox.hidden));
+  detection.textContent=visionBox.hidden?'显示识别框':'隐藏识别框';
+  vision.status.textContent=visionBox.hidden?'模拟识别框已关闭':'模拟识别到 1 人';
+  recordInteraction('视觉',vision.status.textContent);
+};
+vision.controls.append(detection);
+const resetInteraction=element('button','清空记录');
+resetInteraction.onclick=()=>interactionLog.replaceChildren();
+function updateWorkbench(index){
+  const bench=by('workbench');
+  const context=by('bench-context');
+  const mapTools=by('bench-body');
+  const collapse=by('collapse');
+  bench.hidden=index>2;
+  document.querySelector('main').classList.toggle('no-bench',bench.hidden);
+  document.querySelector('main').classList.toggle('bench-closed',false);
+  by('bench-title').textContent=['快捷入口','地图工具','视频控制'][index]||'';
+  mapTools.hidden=index!==1;
+  context.hidden=index===1;
+  collapse.hidden=bench.hidden;
+  collapse.textContent='收起';
+  collapse.ariaExpanded='true';
+  collapse.setAttribute('aria-controls',index===1?'bench-body':'bench-context');
+  context.replaceChildren();
+  if(index===0){
+    for(const [label,target] of [['可视化导航',1],['机器狗交互',2],['日志与维护',3]]){
+      const button=element('button',label);
+      button.onclick=()=>openModule(target);
+      context.append(button);
+    }
+  }else if(index===2){
+    context.append(videoConfig,videoStatus);
+  }
+}
+function openModule(index){
+  updateWorkbench(index);
+  document.querySelector('main').classList.toggle('scene-clean',false);
+  by('scene-task').ariaPressed='true';
+  const [name,showMap,title,rows,actions]=modules[index];
+  const navigation=name==='可视化导航';
+  tabs.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-selected',String(i===index)));
+  map.hidden=!showMap;
+  const interaction=name==='机器狗交互';
+  workspace.classList.toggle('video-workspace',interaction);
+  if(!interaction && !video.paused)video.pause();
+  workspace.hidden=showMap;
+  by('navigation').hidden=!navigation;
+  panel.hidden=navigation;
+  panel.replaceChildren(element('h2',title));
+  if(interaction){
+    workspace.replaceChildren(element('h1','机器狗交互'),videoStage);
+    panel.append(element('small','识别演示 · 实机未连接'),...interactionGroups,element('h3','最近事件'),interactionLog,resetInteraction);
+    return;
+  }
+  const list=element('div',null,'module-list');
+  for(const [label,value] of rows){
+    const row=element('div',null,'module-row');
+    row.append(element('span',label),element('span',value));list.append(row);
+  }
+  if(index===0){
+    const summary=element('div',null,'summary');
+    for(const [label,value] of rows){
+      const card=element('article');card.append(element('strong',label),element('small',value));summary.append(card);
+    }
+    const action=element('button','打开可视化导航','primary');
+    action.onclick=()=>openModule(1);
+    panel.append(summary,element('h3','当前会话'),element('p',recordMode?'L1 实机记录 · '+recorded.id:'模拟导航 · 未连接设备'),action);
+    return;
+  }
+  if(showMap)panel.append(list);
+  else{
+    const cards=element('div',null,'cards');
+    for(const [label,value] of rows){
+      const card=element('article');card.append(element('h2',label),element('p',value));cards.append(card);
+    }
+    workspace.replaceChildren(element('h1',name),cards);
+  }
+  if(actions.length){
+    const controls=element('div',null,'grid');
+    for(const action of actions){
+      const button=element('button',action);button.disabled=true;controls.append(button);
+    }
+    panel.append(controls,element('p','设备或服务接入后可用。'));
+  }else if(!navigation){
+    panel.append(element('p','参数来自当前操作说明。实时状态待接入。'));
+  }
+}
+tabs.setAttribute('role','tablist');
+modules.forEach(([name],index)=>{
+  const button=element('button',name);
+  button.setAttribute('role','tab');
+  button.onclick=()=>openModule(index);
+  tabs.append(button);
+});
+tabs.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+  const buttons=[...tabs.querySelectorAll('button')];
+  const index=buttons.indexOf(document.activeElement);
+  if(index<0)return;
+  event.preventDefault();
+  const next=(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+  buttons[next].focus();openModule(next);
+});
+by('collapse').onclick=()=>{
+  const body=by(by('collapse').getAttribute('aria-controls'));body.hidden=!body.hidden;
+  by('collapse').textContent=body.hidden?'展开':'收起';
+  by('collapse').ariaExpanded=String(!body.hidden);
+  document.querySelector('main').classList.toggle('bench-closed',body.hidden);
+};
+for(const [id,factor] of [['plus',1.22],['minus',1/1.22]])by(id).onclick=()=>{
+  zoom=Math.min(3,Math.max(.6,zoom*factor));draw();
+};
+by('clear').onclick=()=>{
+  trace=[];draw();by('notice').textContent='已清除行走轨迹';
+};
+function setRecordMode(enabled){
+  recordMode=enabled;selection=null;picking=false;
+  by('pick').ariaPressed='false';
+  robot=enabled?[...recorded.pose]:[-5,3];trace=enabled?recorded.trace.slice():[];
+  by('pick').disabled=enabled;by('run').disabled=true;by('cancel').disabled=true;
+  by('target').textContent=enabled?'本次实机会话未下发目标':'尚未选择目标点';
+  by('state').textContent=enabled?(recorded.collision.blocked?'记录：避障阻塞':'记录：未阻塞'):'待命';
+  by('nav-source').textContent=enabled?'实机记录':'模拟数据';
+  by('map-source').textContent=enabled?'L1 · '+recorded.id:'本地模拟';
+  by('data-badge').textContent=enabled?'L1 实机记录':'模拟导航';
+  draw();
+}
+by('record').onclick=()=>{
+  if(start!==null)finish('已取消');
+  setRecordMode(true);openModule(1);
+};
+by('demo').onclick=()=>{
+  if(recordMode)setRecordMode(false);
+  openModule(1);
+  if(start!==null)return;
+  selection=robot[0]>0?[-9,-6]:[10,5];
+  by('target').textContent=selection.join('，')+' m';
+  by('run').disabled=false;by('run').click();
+  by('notice').textContent='已启动模拟导航';
+};
+for(const [shortcut,control] of [['scene-top','top'],['scene-in','plus'],['scene-out','minus'],['scene-reset','reset']]){
+  by(shortcut).onclick=()=>by(control).click();
+}
+for(const id of ['semantic','height'])by(id).onclick=()=>{
+  by('semantic').ariaPressed=String(id==='semantic');
+  by('height').ariaPressed=String(id==='height');
+  draw();
+};
+by('scene-task').onclick=()=>{
+  const visible=by('scene-task').ariaPressed==='true';
+  by('scene-task').ariaPressed=String(!visible);
+  document.querySelector('main').classList.toggle('scene-clean',visible);
+};
+
+
+const nativeAction=name=>window.webkit.messageHandlers.l1.postMessage(name);
+let real={events:{},trace:[],active:false}, imageFrame=null;
+const navigationDrawing=element('canvas',null,'navigation-drawing');
+navigationDrawing.setAttribute('aria-hidden','true');
+canvas.after(navigationDrawing);
+const navigationCtx=navigationDrawing.getContext('2d');
+const mapLayers=['map','local_map','global_cost','local_cost'];
+const layers={};
+const requestedLayers={};
+function setLayer(name,grid){
+ if(!grid){
+  delete requestedLayers[name];
+  if(layers[name]){
+   delete layers[name];
+   if(isOn('rv-'+name))queueLiveDraw(true);
+  }
+  return;
+ }
+ requestedLayers[name]=grid;
+ const image=new Image();
+ image.onload=()=>{
+  if(requestedLayers[name]!==grid)return;
+  layers[name]={...grid,image};
+  if(isOn('rv-'+name))queueLiveDraw(true);
+ };
+ image.src='data:image/png;base64,'+grid.png;
+}
+function gridLayer(layer){
+ if(!layer?.image.complete||!layer.image.naturalWidth)return;
+ const [x,y]=layer.origin;
+ const top=y+layer.size[1]*layer.resolution;
+ const [a,b]=project(x,top);
+ const [c,d]=project(x+layer.resolution,top);
+ const [e,f]=project(x,top-layer.resolution);
+ ctx.save();ctx.transform(c-a,d-b,e-a,f-b,a,b);ctx.drawImage(layer.image,0,0);ctx.restore();
+}
+function line(points,color,context=navigationCtx){
+ if(!points?.length)return;
+ context.beginPath();context.moveTo(...project(...points[0]));
+ for(let i=1;i<points.length;i++)context.lineTo(...project(...points[i]));
+ context.strokeStyle=color;context.lineWidth=2;context.stroke();
+}
+const isOn=id=>by(id).ariaPressed==='true';
+function setText(node,text){if(node.textContent!==text)node.textContent=text;}
+let drawQueued=false;
+let mapDirty=true;
+let paintedPose=null;
+draw=()=>queueLiveDraw(true);
+function queueLiveDraw(redrawMap=false){
+ if(redrawMap)mapDirty=true;
+ if(drawQueued||map.hidden)return;
+ drawQueued=true;
+ requestAnimationFrame(()=>{
+  drawQueued=false;
+  if(!w||!h||map.hidden)return;
+  s=Math.min(w/16,h/13)*zoom;
+  if(navigationDrawing.width!==canvas.width||navigationDrawing.height!==canvas.height){
+   navigationDrawing.width=canvas.width;
+   navigationDrawing.height=canvas.height;
+  }
+  const dpr=window.devicePixelRatio||1;
+  navigationCtx.setTransform(dpr,0,0,dpr,0,0);
+  if(mapDirty){mapDirty=false;paintTerrain();}
+  paintNavigation();
+ });
+}
+function paintTerrain(){
+ ctx.clearRect(0,0,w,h);
+ const {cloud}=real.events;
+ if(isOn('grid'))for(let i=-5;i<=5;i++){
+  line([[i,-5],[i,5]],'#243944',ctx);
+  line([[-5,i],[5,i]],'#243944',ctx);
+ }
+ for(const key of mapLayers)if(isOn('rv-'+key))gridLayer(layers[key]);
+ if(isOn('points')&&cloud){
+  const height=isOn('height');
+  let fill='';
+  for(const [x,y,z] of cloud){
+   const [px,py]=project(x,y,z);
+   const color=height?heightColors[Math.max(0,Math.min(15,Math.floor(z*4)))]: '#71d6c8';
+   if(color!==fill){ctx.fillStyle=color;fill=color;}
+   ctx.fillRect(px,py,2,2);
+  }
+ }
+ if(isOn('axes')){
+  line([[0,0,0],[1,0,0]],'#fa857a',ctx);
+  line([[0,0,0],[0,1,0]],'#84d9a8',ctx);
+  line([[0,0,0],[0,0,1]],'#90bdff',ctx);
+ }
+ setText(by('map-count'),isOn('points')?(cloud?cloud.length+' 个雷达点':'等待雷达数据'):'点云已隐藏');
+ setText(by('map-source'),layers.map?'全局累计地图在线':'等待全局累计地图');
+}
+function paintNavigation(){
+ navigationCtx.clearRect(0,0,w,h);
+ const {pose,path,goal}=real.events;
+ paintedPose=pose;
+ for(const [key,color] of [['stop_zone','#ff5757'],['approach_zone','#ffb44f']]){
+  const zone=real.events[key];
+  if(!isOn('rv-'+key)||!zone?.points.length)continue;
+  const pts=zone.frame==='terrain_odom'?zone.points:pose?zone.points.map(([x,y])=>[pose.x+x*Math.cos(pose.yaw)-y*Math.sin(pose.yaw),pose.y+x*Math.sin(pose.yaw)+y*Math.cos(pose.yaw)]):[];
+  if(pts.length)line([...pts,pts[0]],color);
+ }
+ if(isOn('trail'))line(real.events.actual_path||real.trace,'#73dfa6');
+ if(isOn('path'))line(real.events.planned_path||path?.points,'#8eacff');
+ if(isOn('rv-goal'))arrow(real.events.selected_goal||goal,'#ffc264');
+  if(submittedGoal)arrow(submittedGoal,'#dbbcff');
+ if(isOn('rv-pose'))arrow(pose,'#ff6666');
+}
+by('data-badge').textContent='等待实机数据';
+by('nav-source').textContent='NX 实机';
+by('zones').textContent='全局 / 局部代价地图';
+by('semantic').textContent='统一着色';
+by('record').hidden=true;
+by('demo').textContent='打开实机导航';by('demo').onclick=()=>nativeAction('start');
+const realHelp=element('p','启动导航后，选择「选点并执行」，再点击地图。','navigation-help');
+realHelp.setAttribute('role','status');
+by('target').parentElement.after(realHelp);
+for(const b of by('navigation').querySelectorAll('button:disabled'))if(b.textContent.includes('停止实机'))b.hidden=true;
+by('clear').hidden=true;
+const realCamera=element('img',null,'recorded-image');realCamera.alt='L1 实时相机';realCamera.hidden=true;videoStage.append(realCamera);
+let viewMode=null;
+function cameraMode(name){
+ viewMode=name;imageFrame=null;realCamera.hidden=true;videoHint.hidden=false;
+ videoHint.textContent=name==='camera-stop'?'相机已断开':'等待 NX 相机帧';
+ sceneLabel.textContent=name==='overlay'?'NX · 实时分割':'D435 · 彩色原图';
+ nativeAction(name);
+}
+const cameraControls=element('div',null,'grid');
+for(const [key,label] of [['raw','彩色原图'],['overlay','语义分割'],['camera-stop','断开相机']]){
+ const b=element('button',label);b.onclick=()=>cameraMode(key);cameraControls.append(b);
+}
+cameraControls.append(fullscreen);
+videoConfig.replaceChildren(cameraControls);
+for(const [group,label] of [[voice,'语音识别与回复接口待接入'],[gesture,'手势识别与反馈接口待接入']]){
+ group.controls.replaceChildren();group.status.textContent=label;
+}
+vision.controls.replaceChildren();vision.status.textContent='通过左侧切换彩色原图与实时分割。';
+const navSeg=element('article',null,'nav-seg');
+const navSegFrame=element('div',null,'nav-seg-frame');
+const navSegImage=element('img');navSegImage.alt='NX 实时语义分割';navSegImage.hidden=true;
+const navSegStatus=element('small','等待分割帧');
+navSegFrame.append(navSegImage,navSegStatus);
+const navSegHeading=element('h2','实时语义分割');
+const navSegRate=element('small','等待画面');
+navSegHeading.append(navSegRate);
+navSeg.append(navSegHeading,navSegFrame);
+let displayedFrames=[];
+navSegImage.addEventListener('load',()=>{
+ if(!navSegOn||navSegImage.hidden)return;
+ displayedFrames.push(performance.now());
+});
+setInterval(()=>{
+ if(!navSegOn){displayedFrames=[];return;}
+ const now=performance.now();
+ displayedFrames=displayedFrames.filter(at=>now-at<=4000);
+ const span=displayedFrames.at(-1)-displayedFrames[0];
+ navSegRate.textContent=displayedFrames.length>=2&&span>0&&now-displayedFrames.at(-1)<1500
+  ? ((displayedFrames.length-1)*1000/span).toFixed(1)+' fps'
+  : '等待画面';
+},1000);
+by('navigation').prepend(navSeg);
+let navSegOn=false, navSegLast=null;
+const originalModule=openModule;
+openModule=function(index){
+ originalModule(index);
+  navActions.hidden=index!==1;
+  if(index!==1)setTool('view');
+ document.querySelector('main').classList.toggle('nav-page',index===1);
+ if(index!==2&&viewMode!==null){nativeAction('camera-stop');viewMode=null;}
+ if(index===1&&!navSegOn){
+   navSegOn=true;navSegLast=null;navSegImage.hidden=true;navSegStatus.hidden=false;nativeAction('overlay-preview');
+ }else if(index!==1&&navSegOn){
+  navSegOn=false;nativeAction('camera-stop');
+ }
+ if(index===2&&viewMode===null)cameraMode('raw');
+ if(index===0){const p=panel.querySelector('p');if(p)p.textContent=real.active?'NX 实机数据更新中':'等待导航会话';}
+ if(index===2){const label=panel.querySelector('small');if(label)label.textContent='NX 实机相机';}
+ draw();
+};
+window.l1Update=payload=>{
+ const changes=payload.events||{};
+ const removed=payload.removed||[];
+ for(const key of removed)delete real.events[key];
+ Object.assign(real.events,changes);
+ for(const key of ['active','trace','error','goalReady','navRunning'])if(key in payload)real[key]=payload[key];
+ for(const key of mapLayers){
+   if(key in changes||removed.includes(key))setLayer(key,real.events[key]);
+ }
+ startButton.disabled=Boolean(real.navRunning);
+ stopButton.disabled=!real.navRunning;
+ goalButton.disabled=!real.goalReady;
+ if(tool==='goal'&&!real.goalReady)setTool('view');
+ if(payload.navMessage&&tool!=='goal')setText(realHelp,payload.navMessage);
+ if(changes.goal_received||changes.result||!real.navRunning)submittedGoal=null;
+ setText(statusLabels,isOn('rv-status')?(real.events.markers||[]).join(' · '):'');
+ const {pose,collision,goal,state}=real.events;
+ setText(by('data-badge'),real.active?'实机数据更新中':'等待实机数据');
+ setText(by('state'),pose?.stage||state?.text||(real.error?'导航异常':pose?'实机定位在线':'等待定位'));
+ if('error' in payload)by('target').title=real.error||'';
+ setText(by('target'),(goal?'目标 '+goal.x.toFixed(2)+'，'+goal.y.toFixed(2)+' m':'暂无实机目标')+(collision?' · 避障 '+(!collision.sources_valid?'输入无效':collision.blocked?'已阻塞':'未阻塞'):''));
+ const poseMoved=Boolean(pose)!==Boolean(paintedPose)||Boolean(pose&&paintedPose&&(
+   Math.hypot(pose.x-paintedPose.x,pose.y-paintedPose.y)>=.01||Math.abs(pose.yaw-paintedPose.yaw)>=.015
+ ));
+ const cloudChanged=('cloud' in changes||removed.includes('cloud'))&&isOn('points');
+ const navigationChanged=['stop_zone','approach_zone','path','goal','selected_goal','planned_path','actual_path','goal_received','result']
+   .some(key=>key in changes||removed.includes(key));
+ if(cloudChanged||poseMoved||'trace' in payload||navigationChanged)queueLiveDraw(cloudChanged);
+};
+window.l1Image=frame=>{
+ if(navSegOn){
+  if(frame&&frame!==navSegLast)navSegImage.src='data:image/jpeg;base64,'+frame;
+  navSegLast=frame;navSegImage.hidden=!navSegLast;navSegStatus.hidden=!!navSegLast;
+ }
+ if(viewMode&&viewMode!=='camera-stop'){
+  if(frame&&frame!==imageFrame)realCamera.src='data:image/jpeg;base64,'+frame;
+  imageFrame=frame;realCamera.hidden=!imageFrame;videoHint.hidden=!!imageFrame;
+ }
+};
+function arrow(p,color){
+ if(!p)return;
+ const yaw=p.yaw||0, tip=[p.x+.4*Math.cos(yaw),p.y+.4*Math.sin(yaw)];
+ dot([p.x,p.y],color,3,navigationCtx);line([[p.x,p.y],tip],color);
+ for(const turn of [-.52,.52])line([tip,[tip[0]-.14*Math.cos(yaw+turn),tip[1]-.14*Math.sin(yaw+turn)]],color);
+}
+const layerList=by('grid').parentElement;
+by('zones').hidden=true;
+for(const [key,label,enabled] of [
+ ['map','全局累计地图 · 10 米',true],['local_map','局部避障地图 · 5 米',true],
+ ['goal','地图目标与朝向',true],['pose','当前机身位姿',true],['status','实时导航状态',true],
+ ['stop_zone','停止保护区 · 红框',true],['approach_zone','预测碰撞轮廓 · 橙框',true],
+ ['global_cost','全局规划安全代价',false],['local_cost','局部膨胀代价',false]
+]){
+ const button=element('button',label);button.id='rv-'+key;button.ariaPressed=String(enabled);
+ button.onclick=()=>{button.ariaPressed=String(button.ariaPressed!=='true');if(key==='status'&&!isOn('rv-status'))statusLabels.textContent='';draw();};
+ layerList.append(button);
+}
+by('points').textContent='三维显示点云 · 12 cm';
+by('path').textContent='规划路径 · 蓝色';by('trail').textContent='实际轨迹 · 绿色';
+const statusLabels=element('p',null,'chip');by('map-source').after(statusLabels);
+let tool='view', submittedGoal=null, down=null;
+const navActions=element('div',null,'nav-actions');
+const startButton=by('run'),goalButton=by('pick'),stopButton=by('cancel');
+const formerControls=startButton.parentElement;
+startButton.textContent='启动导航';
+startButton.classList.remove('primary');
+startButton.disabled=false;
+goalButton.textContent='选点并执行';
+goalButton.classList.add('primary');
+goalButton.disabled=true;
+goalButton.setAttribute('aria-pressed','false');
+stopButton.textContent='停止导航';
+canvas.setAttribute('aria-label','实机导航地图');
+navActions.append(startButton,goalButton,stopButton);
+document.querySelector('.scene-tools').prepend(navActions);
+formerControls.remove();
+navActions.hidden=true;
+const toolset=element('div',null,'grid');
+const toolStatus=element('p','拖动旋转，滚轮缩放');
+const viewTool=element('button','移动视角'),inspectTool=element('button','测量坐标');
+function setTool(next){
+ tool=next;down=null;
+ viewTool.setAttribute('aria-pressed',String(tool==='view'));
+ inspectTool.setAttribute('aria-pressed',String(tool==='inspect'));
+ goalButton.setAttribute('aria-pressed',String(tool==='goal'));
+ canvas.classList.toggle('goal-picking',tool==='goal');
+ toolStatus.textContent=tool==='inspect'?'点击地图读取坐标。':'拖动旋转，滚轮缩放';
+}
+setTool('view');
+viewTool.onclick=()=>setTool('view');
+inspectTool.onclick=()=>setTool('inspect');
+toolset.append(viewTool,inspectTool);
+by('bench-body').prepend(toolset,toolStatus);
+startButton.onclick=()=>{
+ startButton.disabled=true;
+ realHelp.textContent='正在启动导航。';
+ nativeAction('start');
+};
+goalButton.onclick=()=>{
+ if(tool==='goal'){
+   setTool('view');realHelp.textContent='已退出选点模式。';return;
+ }
+ if(!real.goalReady)return;
+ by('top').click();
+ setTool('goal');
+ realHelp.textContent='点击地图即下发，拖动可指定朝向。按 Esc 退出选点。';
+};
+stopButton.onclick=()=>{
+ setTool('view');
+ submittedGoal=null;queueLiveDraw();
+ realHelp.textContent='正在请求停止。';
+ nativeAction('stop');
+};
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&tool==='goal'){
+   setTool('view');realHelp.textContent='已退出选点模式。';
+ }
+});
+const toGround=e=>{
+ const scale=Math.min(w/16,h/13)*zoom;
+ const x=(e.offsetX-w/2)/scale,y=(e.offsetY-h*.54)/(scale*tilt);
+ return [x*Math.cos(angle)+y*Math.sin(angle),-x*Math.sin(angle)+y*Math.cos(angle)];
+};
+function armPointer(e){
+ if(tool==='view'||e.button!==0||!e.isPrimary||!w||!h)return;
+ e.stopImmediatePropagation();
+ down={position:toGround(e),pointer:e.pointerId};canvas.setPointerCapture(e.pointerId);
+ if(tool==='inspect')toolStatus.textContent='地图坐标 '+down.position.map(v=>v.toFixed(2)).join('，')+' m';
+}
+function finishPointer(e){
+ if(!down||down.pointer!==e.pointerId||e.button!==0)return;
+ e.stopImmediatePropagation();
+ const [x,y]=down.position;
+ down=null;
+ if(tool!=='goal'||!real.goalReady||e.offsetX<0||e.offsetY<0||e.offsetX>=w||e.offsetY>=h)return;
+ const [endX,endY]=toGround(e);
+ const pose=real.events.pose;
+ let yaw=pose.yaw;
+ if(Math.hypot(endX-x,endY-y)>=.08)yaw=Math.atan2(endY-y,endX-x);
+ else if(Math.hypot(x-pose.x,y-pose.y)>=.05)yaw=Math.atan2(y-pose.y,x-pose.x);
+ if(![x,y,yaw].every(Number.isFinite))return;
+ submittedGoal={x,y,yaw};setTool('view');queueLiveDraw();
+ realHelp.textContent='已提交目标，等待导航接收。';
+ nativeAction('goal:'+JSON.stringify([x,y,yaw]));
+}
+canvas.addEventListener('pointerdown',armPointer,true);
+canvas.addEventListener('pointerup',finishPointer,true);
+canvas.addEventListener('pointercancel',()=>{down=null;},true);
+openModule(0);
+</script></html>
+
+
+
+
+
+
+
+
+

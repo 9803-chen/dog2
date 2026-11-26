@@ -1,0 +1,6 @@
+#!/bin/bash
+set -e
+source /opt/ros/humble/setup.bash
+export ROS_DOMAIN_ID=24 RMW_IMPLEMENTATION=rmw_zenoh_cpp
+export PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}
+exec /usr/bin/python3 /home/robot/.local/lib/nx-camera/stream.py "$@"

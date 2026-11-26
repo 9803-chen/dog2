@@ -1,0 +1,41 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Global Options:
+    Background Color: 30; 34; 40
+    Fixed Frame: rs_native_unverified
+    Frame Rate: 12
+  Displays:
+  - Class: rviz_default_plugins/PointCloud2
+    Name: RS native values (not terrain height)
+    Enabled: true
+    Topic:
+      Value: /terrain/rs/raw_points
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      Depth: 1
+    Size (m): 0.015
+    Style: Points
+    Color Transformer: AxisColor
+    Axis: Z
+    Decay Time: 0.6
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.5
+      Focal Point: {X: 0, Y: -0.2, Z: 1.0}
+      Pitch: -1.0
+      Yaw: 1.57
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/Measure
+Window Geometry:
+  Width: 1280
+  Height: 800

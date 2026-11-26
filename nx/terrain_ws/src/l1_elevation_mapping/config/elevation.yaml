@@ -1,0 +1,23 @@
+elevation_mapper:
+  ros__parameters:
+    map_length: 10.0
+    resolution: 0.05
+    stale_seconds: 2.0
+    max_input_age: 1.0
+    publish_hz: 5.0
+    max_vertical_span: 0.12
+    max_temporal_jump: 0.08
+    model_variance_floor: 0.0004
+    frame_id: terrain_odom
+    # Geometric display gates only; these are NOT measured robot capabilities.
+    surface.cluster_gap: 0.08
+    surface.cluster_span: 0.06
+    surface.temporal_jump: 0.06
+    surface.max_slope_radians: 0.5235987756
+    surface.max_roughness: 0.025
+    surface.max_edge_step: 0.06
+    surface.seed_inner: 0.6
+    surface.seed_outer: 1.2
+    surface.seed_below_base: 0.03
+    surface.obstacle_height: 0.08
+    save_path: /home/robot/project_code/official_repos/terrain_ws/maps

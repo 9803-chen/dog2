@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.8)
+project(l1_terrain_bringup)
+find_package(ament_cmake REQUIRED)
+install(PROGRAMS scripts/sensor_sink.py scripts/lio_state_adapter.py scripts/reference_capture.py scripts/reference_preview.py scripts/rs_cloud_preview.py DESTINATION lib/${PROJECT_NAME})
+install(FILES scripts/terrain_math.py scripts/reference_math.py scripts/reference_surface.py DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch config rviz DESTINATION share/${PROJECT_NAME})
+ament_package()

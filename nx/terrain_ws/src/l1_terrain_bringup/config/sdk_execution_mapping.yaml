@@ -1,0 +1,13 @@
+# No measured calibration is available for the current installation.
+# The recording surrogate rejects this record before requesting control.
+schema: l1_sdk_velocity_calibration_v1
+validated: false
+profile_id: null
+hardware_backend: unimplemented
+use_for_motion: false
+axis_order: [forward, rotation, lateral, head_angle]
+mode: null
+vx: null
+vy: null
+wz: null
+note: Physical inverse velocity tables, signs, mode and speed-level binding require measurement. Synthetic fixtures must never be installed here.

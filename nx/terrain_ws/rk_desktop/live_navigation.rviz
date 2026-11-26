@@ -1,0 +1,187 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Global Options:
+    Background Color: 38; 44; 52
+    Fixed Frame: terrain_odom
+    Frame Rate: 15
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: 参考网格
+    Enabled: true
+    Cell Size: 0.5
+    Plane: XY
+  - Class: rviz_default_plugins/Map
+    Name: 全局累计地图_10米_1Hz
+    Enabled: true
+    Topic:
+      Value: /navigation/global_map
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Depth: 1
+    Alpha: 0.75
+    Draw Behind: true
+  - Class: rviz_default_plugins/Map
+    Name: 局部避障地图_机身周围5米
+    Enabled: true
+    Topic:
+      Value: /navigation/local_map
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Color Scheme: costmap
+    Alpha: 0.35
+    Draw Behind: false
+  - Class: rviz_default_plugins/PointCloud2
+    Name: 三维显示点云_12厘米体素_3Hz
+    Enabled: true
+    Topic:
+      Value: /navigation/display_cloud
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      Depth: 1
+    Size (m): 0.025
+    Style: Points
+    Color Transformer: AxisColor
+    Axis: Z
+    Decay Time: 0
+  - Class: rviz_default_plugins/Path
+    Name: 规划路径_蓝色
+    Enabled: true
+    Topic:
+      Value: /navigation/live_path
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Color: 40; 155; 255
+    Line Style: Billboards
+    Line Width: 0.035
+    Buffer Length: 1
+  - Class: rviz_default_plugins/Path
+    Name: 实际轨迹_绿色
+    Enabled: true
+    Topic:
+      Value: /navigation/actual_trajectory
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Color: 50; 230; 130
+    Line Style: Billboards
+    Line Width: 0.025
+    Buffer Length: 1
+  - Class: rviz_default_plugins/Pose
+    Name: 地图目标与朝向
+    Enabled: true
+    Topic:
+      Value: /navigation/selected_goal
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Color: 255; 190; 50
+    Shape: Arrow
+    Shaft Length: 0.3
+    Shaft Radius: 0.025
+    Head Length: 0.1
+    Head Radius: 0.06
+  - Class: rviz_default_plugins/Odometry
+    Name: 当前机身位姿_红色
+    Enabled: true
+    Topic:
+      Value: /terrain/odom
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      Depth: 1
+    Keep: 1
+    Shape:
+      Value: Arrow
+      Color: 255; 75; 75
+      Shaft Length: 0.25
+      Shaft Radius: 0.025
+      Head Length: 0.10
+      Head Radius: 0.06
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 实时导航状态
+    Enabled: true
+    Topic:
+      Value: /navigation/status_markers
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/Polygon
+    Name: 停止保护区_红框
+    Enabled: true
+    Topic:
+      Value: /StopZone
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      Depth: 1
+    Color: 255; 70; 70
+    Alpha: 0.85
+  - Class: rviz_default_plugins/Polygon
+    Name: 预测碰撞使用的机身轮廓_橙框
+    Enabled: true
+    Topic:
+      Value: /ApproachZone
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      Depth: 1
+    Color: 255; 175; 40
+    Alpha: 0.45
+  - Class: rviz_default_plugins/Map
+    Name: 全局规划安全代价_可选
+    Enabled: false
+    Topic:
+      Value: /global_costmap/costmap
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Color Scheme: costmap
+    Alpha: 0.5
+  - Class: rviz_default_plugins/Map
+    Name: 执行时局部膨胀代价_可选
+    Enabled: false
+    Topic:
+      Value: /local_costmap/costmap
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Alpha: 0.4
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/SetGoal
+    Topic: /goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: 三维导航
+      Distance: 8
+      Pitch: 0.85
+      Yaw: 4.712389
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+      Target Frame: terrain_odom
+    Saved:
+    - Class: rviz_default_plugins/TopDownOrtho
+      Name: 二维俯视
+      Angle: 0
+      Scale: 100
+      X: 0
+      Y: 0
+      Target Frame: terrain_odom
+Window Geometry:
+  Width: 1120
+  Height: 820
+  X: 15
+  Y: 35
+  Hide Left Dock: false
+  Hide Right Dock: true

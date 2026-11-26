@@ -1,0 +1,12 @@
+{
+  "state": "BLOCKED_UNEXPECTED_PHYSICAL_STAND_UP",
+  "incident_date": "2026-11-10",
+  "evidence": "evidence/actual_static_role_20261110_2ff8efe7",
+  "user_report": "自行站起；随后已站稳，保持静止",
+  "unexpected_physical_pose_change_observed": true,
+  "root_cause_confirmed": false,
+  "all_new_physical_SDK_sessions_prohibited": true,
+  "physical_stop_verified": false,
+  "hardware_motion_permit": false,
+  "resolution_requires": "Explain and review actual control-rights side effects before a separately scoped physical trial; never remove this lock automatically."
+}

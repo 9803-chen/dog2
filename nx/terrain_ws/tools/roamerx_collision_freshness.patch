@@ -1,0 +1,441 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -8,6 +8,7 @@
+ find_package(rclcpp_components REQUIRED)
+ find_package(sensor_msgs REQUIRED)
+ find_package(geometry_msgs REQUIRED)
++find_package(std_msgs REQUIRED)
+ find_package(tf2 REQUIRED)
+ find_package(tf2_ros REQUIRED)
+ find_package(tf2_geometry_msgs REQUIRED)
+@@ -31,6 +32,7 @@
+   rclcpp_components
+   sensor_msgs
+   geometry_msgs
++  std_msgs
+   tf2
+   tf2_ros
+   tf2_geometry_msgs
+--- a/include/navigo_collision_monitor/collision_monitor_node.hpp
++++ b/include/navigo_collision_monitor/collision_monitor_node.hpp
+@@ -21,6 +21,7 @@
+ 
+ #include "rclcpp/rclcpp.hpp"
+ #include "geometry_msgs/msg/twist.hpp"
++#include "std_msgs/msg/string.hpp"
+ 
+ #include "tf2/time.h"
+ #include "tf2_ros/buffer.h"
+@@ -101,6 +102,8 @@
+    * @param robot_action Robot action to publish
+    */
+   void publishVelocity(const Action & robot_action);
++  void publishStatus(bool sources_valid, const Action & action,
++    const std::shared_ptr<Polygon> polygon, int point_count);
+ 
+   /**
+    * @brief Supporting routine obtaining all ROS-parameters
+@@ -204,6 +207,10 @@
+   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_in_sub_;
+   /// @brief Output cmd_vel publisher
+   rclcpp_lifecycle::LifecyclePublisher<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_out_pub_;
++  rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::String>::SharedPtr status_pub_;
++  rclcpp::TimerBase::SharedPtr idle_timer_;
++  bool keep_zero_heartbeat_{false};
++  rclcpp::Time last_input_stamp_{0, 0, get_clock()->get_clock_type()};
+ 
+   /// @brief Whether main routine is active
+   bool process_active_;
+--- a/include/navigo_collision_monitor/pointcloud.hpp
++++ b/include/navigo_collision_monitor/pointcloud.hpp
+@@ -67,11 +67,13 @@
+ 
+   /**
+    * @brief Adds latest data from pointcloud source to the data array.
++   * @return True for a fresh, transformable observation (including an empty cloud).
++   * False means unavailable, expired, future-dated, or unusable source data.
+    * @param curr_time Current node time for data interpolation
+    * @param data Array where the data from source to be added.
+    * Added data is transformed to base_frame_id_ coordinate system at curr_time.
+    */
+-  void getData(
++  bool getData(
+     const rclcpp::Time & curr_time,
+     std::vector<Point> & data) const;
+ 
+--- a/include/navigo_collision_monitor/range.hpp
++++ b/include/navigo_collision_monitor/range.hpp
+@@ -67,11 +67,13 @@
+ 
+   /**
+    * @brief Adds latest data from range sensor to the data array.
++   * @return True for a fresh, transformable observation (including an empty cloud).
++   * False means unavailable, expired, future-dated, or unusable source data.
+    * @param curr_time Current node time for data interpolation
+    * @param data Array where the data from source to be added.
+    * Added data is transformed to base_frame_id_ coordinate system at curr_time.
+    */
+-  void getData(
++  bool getData(
+     const rclcpp::Time & curr_time,
+     std::vector<Point> & data) const;
+ 
+--- a/include/navigo_collision_monitor/scan.hpp
++++ b/include/navigo_collision_monitor/scan.hpp
+@@ -67,11 +67,13 @@
+ 
+   /**
+    * @brief Adds latest data from laser scanner to the data array.
++   * @return True for a fresh, transformable observation (including an empty cloud).
++   * False means unavailable, expired, future-dated, or unusable source data.
+    * @param curr_time Current node time for data interpolation
+    * @param data Array where the data from source to be added.
+    * Added data is transformed to base_frame_id_ coordinate system at curr_time.
+    */
+-  void getData(
++  bool getData(
+     const rclcpp::Time & curr_time,
+     std::vector<Point> & data) const;
+ 
+--- a/include/navigo_collision_monitor/source.hpp
++++ b/include/navigo_collision_monitor/source.hpp
+@@ -66,11 +66,13 @@
+   /**
+    * @brief Adds latest data from source to the data array.
+    * Empty virtual method intended to be used in child implementations.
++   * @return True for a fresh, transformable observation (including an empty cloud).
++   * False means unavailable, expired, future-dated, or unusable source data.
+    * @param curr_time Current node time for data interpolation
+    * @param data Array where the data from source to be added.
+    * Added data is transformed to base_frame_id_ coordinate system at curr_time.
+    */
+-  virtual void getData(
++  virtual bool getData(
+     const rclcpp::Time & curr_time,
+     std::vector<Point> & data) const = 0;
+ 
+--- a/package.xml
++++ b/package.xml
+@@ -17,6 +17,7 @@
+   <depend>tf2_geometry_msgs</depend>
+   <depend>sensor_msgs</depend>
+   <depend>geometry_msgs</depend>
++  <depend>std_msgs</depend>
+   <depend>nav2_common</depend>
+   <depend>navigo_util</depend>
+   <depend>navigo_costmap_2d</depend>
+--- a/src/collision_monitor_node.cpp
++++ b/src/collision_monitor_node.cpp
+@@ -17,6 +17,9 @@
+ #include <exception>
+ #include <utility>
+ #include <functional>
++#include <chrono>
++#include <iomanip>
++#include <sstream>
+ 
+ #include "tf2_ros/create_timer_ros.h"
+ 
+@@ -66,6 +69,19 @@
+     std::bind(&CollisionMonitor::cmdVelInCallback, this, std::placeholders::_1));
+   cmd_vel_out_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
+     cmd_vel_out_topic, 1);
++  navigo_util::declare_parameter_if_not_declared(
++    shared_from_this(), "keep_zero_heartbeat", rclcpp::ParameterValue(false));
++  keep_zero_heartbeat_ = get_parameter("keep_zero_heartbeat").as_bool();
++  status_pub_ = this->create_publisher<std_msgs::msg::String>("~/status", 1);
++  if (keep_zero_heartbeat_) {
++    idle_timer_ = this->create_wall_timer(std::chrono::milliseconds(50), [this]() {
++      if (process_active_ && (this->now() - last_input_stamp_).seconds() > 0.10) {
++        // Re-evaluate observations while the path controller is deliberately paused.
++        // An idle input can only produce zero, never replay the last motion command.
++        process({0.0, 0.0, 0.0});
++      }
++    });
++  }
+ 
+   return navigo_util::CallbackReturn::SUCCESS;
+ }
+@@ -77,6 +93,7 @@
+ 
+   // Activating lifecycle publisher
+   cmd_vel_out_pub_->on_activate();
++  status_pub_->on_activate();
+ 
+   // Activating polygons
+   for (std::shared_ptr<Polygon> polygon : polygons_) {
+@@ -114,6 +131,7 @@
+ 
+   // Deactivating lifecycle publishers
+   cmd_vel_out_pub_->on_deactivate();
++  status_pub_->on_deactivate();
+ 
+   // Destroying bond connection
+   destroyBond();
+@@ -128,6 +146,8 @@
+ 
+   cmd_vel_in_sub_.reset();
+   cmd_vel_out_pub_.reset();
++  idle_timer_.reset();
++  status_pub_.reset();
+ 
+   polygons_.clear();
+   sources_.clear();
+@@ -154,12 +174,13 @@
+     return;
+   }
+ 
++  last_input_stamp_ = this->now();
+   process({msg->linear.x, msg->linear.y, msg->angular.z});
+ }
+ 
+ void CollisionMonitor::publishVelocity(const Action & robot_action)
+ {
+-  if (robot_action.req_vel.isZero()) {
++  if (!keep_zero_heartbeat_ && robot_action.req_vel.isZero()) {
+     if (!robot_action_prev_.req_vel.isZero()) {
+       // Robot just stopped: saving stop timestamp and continue
+       stop_stamp_ = this->now();
+@@ -178,6 +199,26 @@
+   // linear.z, angular.x and angular.y will remain 0.0
+ 
+   cmd_vel_out_pub_->publish(std::move(cmd_vel_out_msg));
++}
++
++void CollisionMonitor::publishStatus(
++  bool sources_valid, const Action & action,
++  const std::shared_ptr<Polygon> polygon, int point_count)
++{
++  const bool blocked = action.action_type == STOP;
++  std::ostringstream out;
++  out << "{\"stamp_ns\":" << this->now().nanoseconds()
++      << ",\"sources_valid\":" << (sources_valid ? "true" : "false")
++      << ",\"blocked\":" << (blocked ? "true" : "false")
++      << ",\"reason\":" << std::quoted(!sources_valid ? "source_invalid" :
++        (blocked ? "obstacle" : "clear"))
++      << ",\"polygon\":" << std::quoted(polygon ? polygon->getName() : "")
++      << ",\"point_count\":" << point_count
++      << ",\"input_idle\":" <<
++        ((this->now() - last_input_stamp_).seconds() > 0.10 ? "true" : "false") << "}";
++  auto msg = std::make_unique<std_msgs::msg::String>();
++  msg->data = out.str();
++  status_pub_->publish(std::move(msg));
+ }
+ 
+ bool CollisionMonitor::getParameters(
+@@ -353,11 +394,24 @@
+   // Points array collected from different data sources in a robot base frame
+   std::vector<Point> collision_points;
+ 
+-  // Fill collision_points array from different data sources
++  // An absent/expired source is not an observation of free space.
++  bool enabled_source = false;
++  bool sources_valid = true;
+   for (std::shared_ptr<Source> source : sources_) {
+     if (source->getEnabled()) {
+-      source->getData(curr_time, collision_points);
+-    }
++      enabled_source = true;
++      if (!source->getData(curr_time, collision_points)) {
++        sources_valid = false;
++      }
++    }
++  }
++  if (!enabled_source || !sources_valid) {
++    // Publish zero on every input while observations are unusable. Do not let
++    // the ordinary stopped-output timeout suppress this failure response.
++    cmd_vel_out_pub_->publish(std::make_unique<geometry_msgs::msg::Twist>());
++    robot_action_prev_ = Action{STOP, {0.0, 0.0, 0.0}};
++    publishStatus(false, robot_action_prev_, nullptr, 0);
++    return;
+   }
+ 
+   // By default - there is no action
+@@ -392,6 +446,9 @@
+     // Report changed robot behavior
+     printAction(robot_action, action_polygon);
+   }
++
++  publishStatus(true, robot_action, action_polygon,
++    action_polygon ? action_polygon->getPointsInside(collision_points) : 0);
+ 
+   // Publish required robot velocity
+   publishVelocity(robot_action);
+--- a/src/pointcloud.cpp
++++ b/src/pointcloud.cpp
+@@ -64,17 +64,17 @@
+     std::bind(&PointCloud::dataCallback, this, std::placeholders::_1));
+ }
+ 
+-void PointCloud::getData(
++bool PointCloud::getData(
+   const rclcpp::Time & curr_time,
+   std::vector<Point> & data) const
+ {
+   // Ignore data from the source if it is not being published yet or
+   // not published for a long time
+   if (data_ == nullptr) {
+-    return;
++    return false;
+   }
+   if (!sourceValid(data_->header.stamp, curr_time)) {
+-    return;
++    return false;
+   }
+ 
+   tf2::Transform tf_transform;
+@@ -87,7 +87,7 @@
+         base_frame_id_, curr_time, global_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   } else {
+     // Obtaining the transform to get data from source frame to base frame without time shift
+@@ -98,7 +98,7 @@
+         data_->header.frame_id, base_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   }
+ 
+@@ -117,6 +117,7 @@
+       data.push_back({p_v3_b.x(), p_v3_b.y()});
+     }
+   }
++  return true;
+ }
+ 
+ void PointCloud::getParameters(std::string & source_topic)
+--- a/src/polygon.cpp
++++ b/src/polygon.cpp
+@@ -184,7 +184,7 @@
+   std::vector<Point> points_transformed = collision_points;
+ 
+   // Check static polygon
+-  if (getPointsInside(points_transformed) >= max_points_) {
++  if (getPointsInside(points_transformed) > max_points_) {
+     return 0.0;
+   }
+ 
+--- a/src/range.cpp
++++ b/src/range.cpp
+@@ -64,17 +64,17 @@
+     std::bind(&Range::dataCallback, this, std::placeholders::_1));
+ }
+ 
+-void Range::getData(
++bool Range::getData(
+   const rclcpp::Time & curr_time,
+   std::vector<Point> & data) const
+ {
+   // Ignore data from the source if it is not being published yet or
+   // not being published for a long time
+   if (data_ == nullptr) {
+-    return;
++    return false;
+   }
+   if (!sourceValid(data_->header.stamp, curr_time)) {
+-    return;
++    return false;
+   }
+ 
+   // Ignore data, if its range is out of scope of range sensor abilities
+@@ -83,7 +83,7 @@
+       logger_,
+       "[%s]: Data range %fm is out of {%f..%f} sensor span. Ignoring...",
+       source_name_.c_str(), data_->range, data_->min_range, data_->max_range);
+-    return;
++    return false;
+   }
+ 
+   tf2::Transform tf_transform;
+@@ -96,7 +96,7 @@
+         base_frame_id_, curr_time, global_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   } else {
+     // Obtaining the transform to get data from source frame to base frame without time shift
+@@ -107,7 +107,7 @@
+         data_->header.frame_id, base_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   }
+ 
+@@ -141,6 +141,7 @@
+ 
+   // Refill data array
+   data.push_back({p_v3_b.x(), p_v3_b.y()});
++  return true;
+ }
+ 
+ void Range::getParameters(std::string & source_topic)
+--- a/src/scan.cpp
++++ b/src/scan.cpp
+@@ -62,17 +62,17 @@
+     std::bind(&Scan::dataCallback, this, std::placeholders::_1));
+ }
+ 
+-void Scan::getData(
++bool Scan::getData(
+   const rclcpp::Time & curr_time,
+   std::vector<Point> & data) const
+ {
+   // Ignore data from the source if it is not being published yet or
+   // not being published for a long time
+   if (data_ == nullptr) {
+-    return;
++    return false;
+   }
+   if (!sourceValid(data_->header.stamp, curr_time)) {
+-    return;
++    return false;
+   }
+ 
+   tf2::Transform tf_transform;
+@@ -85,7 +85,7 @@
+         base_frame_id_, curr_time, global_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   } else {
+     // Obtaining the transform to get data from source frame to base frame without time shift
+@@ -96,7 +96,7 @@
+         data_->header.frame_id, base_frame_id_,
+         transform_tolerance_, tf_buffer_, tf_transform))
+     {
+-      return;
++      return false;
+     }
+   }
+ 
+@@ -116,6 +116,7 @@
+     }
+     angle += data_->angle_increment;
+   }
++  return true;
+ }
+ 
+ void Scan::dataCallback(sensor_msgs::msg::LaserScan::ConstSharedPtr msg)
+--- a/src/source.cpp
++++ b/src/source.cpp
+@@ -81,7 +81,7 @@
+   // Source is considered as not valid, if latest received data timestamp is earlier
+   // than current time by source_timeout_ interval
+   const rclcpp::Duration dt = curr_time - source_time;
+-  if (dt > source_timeout_) {
++  if (source_time.nanoseconds() <= 0 || dt.nanoseconds() < 0 || dt > source_timeout_) {
+     RCLCPP_WARN(
+       logger_,
+       "[%s]: Latest source and current collision monitor node timestamps differ on %f seconds. "

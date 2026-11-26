@@ -1,0 +1,9 @@
+# Integration fragment only. NOT a complete or enabled live Nav2 configuration.
+# Parent global_frame must equal the contract frame. Never use latest TF to adapt.
+# Place terrain LAST so later layers cannot overwrite a hard veto.
+# Planner allow_unknown must be false. The layer never creates free space.
+terrain:
+  plugin: l1_terrain_costmap::TerrainVetoLayer
+  enabled: true
+  topic: /terrain/nav_contract
+  max_age_seconds: 0.5

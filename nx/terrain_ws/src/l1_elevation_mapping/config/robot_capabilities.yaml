@@ -1,0 +1,23 @@
+# Audit record, not ROS parameter values. Null means NOT VERIFIED.
+schema: l1_robot_capabilities_v1
+robot: current_L1_EDU_Orin_NX
+motion_enabled: false
+validated: false
+source: pending_manufacturer_confirmation_and_physical_measurements
+body_length_m: null
+body_width_m: null
+leg_motion_envelope_m: null
+# Verified yaw-independent radius covering body, legs and attached equipment.
+swept_support_radius_m: null
+maximum_verified_slope_rad: null
+maximum_verified_step_m: null
+maximum_verified_roughness_m: null
+maximum_verified_surface_variance_m2: null
+minimum_verified_support_area_m2: null
+minimum_verified_overhead_clearance_m: null
+near_field_observation_coverage: null
+maximum_verified_speed_m_s: null
+verified_stopping_distance_m: null
+verified_command_watchdog_seconds: null
+handheld_takeover_verified: false
+note: Surface analysis thresholds are geometric diagnostics and cannot fill these fields.

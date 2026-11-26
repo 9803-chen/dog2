@@ -1,0 +1,12 @@
+/front_lidar:
+  history: keep_last
+  depth: 10
+  reliability: best_effort
+  durability: volatile
+  avoid_ros_namespace_conventions: false
+/front_lidar/imu:
+  history: keep_last
+  depth: 400
+  reliability: reliable
+  durability: volatile
+  avoid_ros_namespace_conventions: false
